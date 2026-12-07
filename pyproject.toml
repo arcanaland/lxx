@@ -1,0 +1,38 @@
+[project]
+name = "lxx"
+version = "0"
+description = "Create tarot decks and esoterica packs from your personal library"
+requires-python = "==3.14.*"
+dependencies = ["esoterica-corpus", "esoterica-spec", "mobi==0.4.1", "pydantic>=2"]
+
+[project.entry-points."esoterica.extractors"]
+mobi6-html = "lxx.extractors:Mobi6Html"
+
+[project.entry-points."esoterica.sources"]
+spans = "lxx.spans:SpanParser"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lxx"]
+
+[tool.uv.workspace]
+members = []
+
+[tool.uv.sources]
+esoterica-corpus = { git = "https://github.com/arcanaland/esoterica", rev = "3ef548c775f532b02001900790e0640cfc95d108", subdirectory = "packages/esoterica-corpus" }
+esoterica-spec = { git = "https://github.com/arcanaland/esoterica", rev = "3ef548c775f532b02001900790e0640cfc95d108", subdirectory = "packages/esoterica-spec" }
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.14"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 96
+
+[tool.ruff.lint]
+extend-select = ["E", "I", "UP", "B", "C4", "SIM"]

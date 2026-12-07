@@ -1,0 +1,19 @@
+# Keep your agents out of here
+*.local.md
+.claude
+agent*/
+
+# Supplied inputs and anything built from them never enter this repository
+dist/
+*.part
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.tif
+*.tiff
+*.bmp
+
+__pycache__/
+.venv/
