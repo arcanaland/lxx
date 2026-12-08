@@ -7,5 +7,5 @@
 ## Usage
 
 ```bash
-$ lxx ...
+lxx ...
 ```
