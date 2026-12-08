@@ -1,4 +1,4 @@
-"""`lxx recipe pack`: ADR-007 rule 4, byte for byte"""
+"""`lxx recipe pack`: the zip rule, byte for byte"""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from lxx.recipes.pack import PackRefused, pack
 # The packed deck fixture. If this moves, either the fixture changed or the
 # zip rule did, and a published recipe's hash would move with it. Produced by
 #   uv run --frozen lxx recipe pack tests/fixtures/recipes/deck -o "$tmp/deck.zip"
-DECK_SHA256 = "e238921c8d97cc5b8a9a6e9b3aaa1ac54e857c0770a147665e71f42c61a7ac37"
+DECK_SHA256 = "4516fb331c624b33c765089cf5296b04d5c8d7429680ff102c14c945b8412c23"
 
 
 def packed(directory: Path, output: Path) -> bytes:

@@ -16,7 +16,7 @@ from packaging.version import InvalidVersion, Version
 from lxx.recipes.load import Member, inspect, read_toml
 from lxx.recipes.model import FILE, Finding, Key, Recipe, RecipeError, keypath
 
-# A heuristic for quoted prose in a recipe over a supplied input (RFC-006 Q5)
+# A heuristic for quoted prose, checked only in a recipe over a supplied input
 MAX_STRING = 280
 # Encoded data. A sha256 is 64 hex characters and passes.
 BASE64_RUN = re.compile(r"[A-Za-z0-9+/]{100,}")
@@ -133,7 +133,7 @@ def _recipe(recipe: Recipe, members: tuple[Member, ...], *, strict: bool) -> lis
                 FILE,
                 "expect.sha256",
                 "missing; a recipe whose inputs are all bound exactly declares the hash of "
-                "what it builds (RFC-004 Q3)",
+                "what it builds",
             )
         )
     return found

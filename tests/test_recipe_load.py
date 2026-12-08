@@ -69,9 +69,7 @@ def test_symlink_to_a_file_inside(tmp_path: Path) -> None:
     (directory / "spans.toml").rename(directory / "real.toml")
     (directory / "spans.toml").symlink_to("real.toml")
     findings = refused(directory)
-    assert Finding(
-        "error", "spans.toml", "-", "a symlink; a recipe holds none (ADR-007 rule 1)"
-    ) in (findings)
+    assert Finding("error", "spans.toml", "-", "a symlink; a recipe holds none") in (findings)
     assert any(f.key == "build.spans" and "symlink" in f.message for f in findings)
 
 

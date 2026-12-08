@@ -63,7 +63,7 @@ def hidden(rel: str) -> bool:
 
 
 def members(directory: Path) -> tuple[list[Member], list[Finding]]:
-    """Every regular file under `directory` except dot-paths (ADR-007 rule 4), sorted by
+    """Every regular file under `directory` except dot-paths (which pack leaves out), sorted by
     the UTF-8 bytes of its path. A symlink or a special file anywhere is a finding."""
     found: list[Member] = []
     problems: list[Finding] = []
@@ -76,14 +76,14 @@ def members(directory: Path) -> tuple[list[Member], list[Finding]]:
                 dirs.remove(name)
             elif path.is_symlink():
                 dirs.remove(name)
-                problems.append(_error(rel, "a symlink; a recipe holds none (ADR-007 rule 1)"))
+                problems.append(_error(rel, "a symlink; a recipe holds none"))
         for name in files:
             path = base / name
             rel = path.relative_to(directory).as_posix()
             if hidden(rel):
                 continue
             if path.is_symlink():
-                problems.append(_error(rel, "a symlink; a recipe holds none (ADR-007 rule 1)"))
+                problems.append(_error(rel, "a symlink; a recipe holds none"))
             elif path.is_file():
                 found.append(Member(rel, path))
             else:

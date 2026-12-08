@@ -1,4 +1,4 @@
-"""The schema of arcana-build.toml, format 1 (RFC-004, ADR-007)
+"""The schema of arcana-build.toml, format 1
 
 Every table is frozen and refuses keys it doesn't know. `parse` checks `format`
 before anything else, so a recipe from a later format is refused by number
@@ -56,14 +56,14 @@ TERMS: dict[str, dict[str, Term]] = {
         "mobi6-html/1": Term(built=True),  # lxx.extractors.Mobi6Html
     },
     "binding": {
-        "lxx-pixels/1": Term(built=False),  # TASK-001
+        "lxx-pixels/1": Term(built=False),  # the decoded-pixel hash
     },
     "build.parser": {
         "spans/1": Term(built=True),  # lxx.spans.SpanParser
     },
     "build.step": {
         "esoterica/1": Term(built=False),  # the lxx build TASK
-        "deckle/1": Term(built=False),  # TASK-002
+        "deckle/1": Term(built=False),  # the deckle adapter
     },
 }
 
@@ -158,7 +158,7 @@ class RecipeHeader(Strict):
 class Output(Strict):
     kind: Literal["esoterica", "deck"]
     identifier: Text
-    # Dot-separated non-negative integers, as reliquary's RFC-001 §5 orders them
+    # Dot-separated non-negative integers, compared as tuples, as reliquary orders them
     version: Annotated[str, Field(pattern=r"^[0-9]+(\.[0-9]+)*$")]
 
 
@@ -245,7 +245,7 @@ class SuppliedInput(InputBase):
     @classmethod
     def no_url(cls, data: object) -> object:
         # Its own message rather than "extra inputs": if a URL existed, the
-        # input would be `fetched` (RFC-004 §3)
+        # input would be `fetched`
         if isinstance(data, dict) and "url" in data:
             raise fail("a supplied input has no URL", ("url",))
         return data
@@ -451,7 +451,7 @@ class Recipe(Strict):
 
     @property
     def exact(self) -> bool:
-        """Whether every input is bound exactly, so the build's bytes are fixed (RFC-004 Q3)."""
+        """Whether every input is bound exactly, so the build's bytes are fixed."""
         return all(
             TERMS["binding"][item.binding].exact
             for item in self.input
@@ -553,7 +553,7 @@ def _describe(value: object) -> str:
 
 
 def check_format(data: dict[str, object]) -> Finding | None:
-    """ADR-007 rule 2, before any other key is read."""
+    """An unknown or missing `format` is refused by number, before any other key is read."""
     value = data.get("format")
     known_formats = f"this lxx reads format {FORMAT}"
     if value is None:

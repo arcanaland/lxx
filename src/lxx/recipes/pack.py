@@ -1,4 +1,4 @@
-"""`lxx recipe pack`: the recipe zip, byte for byte as ADR-007 rule 4 has it
+"""`lxx recipe pack`: the recipe zip, byte for byte reproducible
 
 Every entry goes through an explicit ZipInfo. ZipFile.write would read the
 file's own mtime and mode, and two checkouts would disagree on the hash.

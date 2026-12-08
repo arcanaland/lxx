@@ -1,4 +1,4 @@
-# Its schema is TASK-001's. Lint reads it as TOML only.
+# Its schema isn't lxx's yet. Lint reads it as TOML only.
 [[card]]
 id = "major_arcana.00"
 member = "scans/00.png"
