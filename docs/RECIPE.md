@@ -792,7 +792,7 @@ backs = 1
 sha256 = "7777777777777777777777777777777777777777777777777777777777777777"
 ```
 
-**A deck from a builder's own card images.** Standard Tarot, which a builder must own as one image file per card, cropped card by card. Each face's rounded corners run past the frame's bottom edge, so `mask` places the card and one `corner_radius` serves the deck. The `[[input]]` and image set:
+**A deck from a builder's own card images.** Standard Tarot, which a builder must provide as one image file per card, cropped card by card. Each face's rounded corners run past the frame's bottom edge, so `mask` places the card and one `corner_radius` serves the deck. The `[[input]]` and image set:
 
 ```toml
 [[input]]
@@ -813,7 +813,7 @@ binding = "lxx-pixels/1"
 cards = "cards.toml"
 ```
 
-Its `cards.toml`, which has no `[[drop]]`:
+Its `cards.toml`:
 
 ```toml
 [defaults]
