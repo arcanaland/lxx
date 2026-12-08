@@ -32,7 +32,13 @@ esoterica-corpus = { git = "https://github.com/arcanaland/esoterica", rev = "3ef
 esoterica-spec = { git = "https://github.com/arcanaland/esoterica", rev = "3ef548c775f532b02001900790e0640cfc95d108", subdirectory = "packages/esoterica-spec" }
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.14", "ty~=1.3.0"]
+dev = [
+    "jsonpatch>=1.48",
+    "pytest>=8",
+    "ruff>=0.14",
+    "tomli-w>=1.2.0",
+    "ty~=1.3.0",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

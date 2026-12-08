@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
-from recipes import DECK, DELETE, FETCHED, SUPPLIED, Path_, data, edit
+from recipes import PatchOp, RecipeFixture, put, remove
 
 from lxx.recipes.model import (
     Finding,
@@ -15,103 +13,102 @@ from lxx.recipes.model import (
     parse,
 )
 
-ALL = (DECK, FETCHED, SUPPLIED)
 
-
-def problems(base: dict[str, object], *changes: tuple[Path_, object]) -> list[Finding]:
+def problems(example: RecipeFixture, *patches: PatchOp) -> list[Finding]:
     with pytest.raises(RecipeError) as exc:
-        parse(edit(base, *changes))
+        parse(example.data(*patches))
+
     return exc.value.findings
 
 
-def only(base: dict[str, object], *changes: tuple[Path_, object]) -> Finding:
-    (finding,) = problems(base, *changes)
+def only(example: RecipeFixture, *patches: PatchOp) -> Finding:
+    (finding,) = problems(example, *patches)
     return finding
 
 
-@pytest.mark.parametrize("fixture", ALL, ids=lambda p: p.name)
-def test_fixture_round_trips(fixture: Path) -> None:
-    recipe = parse(data(fixture))
+@pytest.mark.parametrize("example", RecipeFixture)
+def test_example_round_trips(example: RecipeFixture) -> None:
+    recipe = parse(example.data())
     dumped = recipe.model_dump(by_alias=True, exclude_unset=True)
     assert Recipe.model_validate(dumped) == recipe
 
 
-def test_fixtures_have_what_they_say() -> None:
-    deck, fetched, supplied = (parse(data(f)) for f in ALL)
-    assert deck.output.kind == "deck"
-    assert fetched.output.kind == "esoterica"
-    assert supplied.recipe.slug == "guidebook"
+def test_examples_have_what_they_say() -> None:
+    assert parse(RecipeFixture.EXAMPLE_TAROT.data()).output.kind == "deck"
+    assert parse(RecipeFixture.EXAMPLE_TAROT_MEANINGS.data()).output.kind == "esoterica"
+    supplied = parse(RecipeFixture.STANDARD_TAROT_MEANINGS.data())
+    assert supplied.recipe.slug == "standard-tarot-meanings"
 
 
 # --- format, before anything else ----------------------------------------------
 
 
 @pytest.mark.parametrize(
-    ("value", "says"),
+    ("patch", "msgs"),
     [
-        (DELETE, "`format` is missing"),
-        (0, "format 0 is unknown"),
-        (2, "format 2 is unknown"),
-        ("1", "`format` is a string, not an integer"),
-        (True, "`format` is a boolean, not an integer"),
-        (1.0, "`format` is a float, not an integer"),
+        (remove("/format"), "no format value found"),
+        (put("/format", 0), "format value 0 is unknown"),
+        (put("/format", 2), "format value 2 is unknown"),
+        (put("/format", "1"), "format is a string but expected an integer"),
+        (put("/format", True), "format is a boolean but expected an integer"),
+        (put("/format", 1.0), "format is a float but expected an integer"),
     ],
 )
-def test_format(value: object, says: str) -> None:
-    # A later format is refused by number even when other keys are wrong too
-    finding = only(data(FETCHED), (("format",), value), (("recipe", "bogus"), 1))
+def test_format(patch: PatchOp, msgs: str) -> None:
+    finding = only(RecipeFixture.EXAMPLE_TAROT_MEANINGS, patch, put("/recipe/bogus", 1))
     assert finding.key == "format"
-    assert says in finding.message
-    assert "this lxx reads format 1" in finding.message
+    assert msgs in finding.message
 
 
 # --- unknown keys at every level ------------------------------------------------
 
 
 @pytest.mark.parametrize(
-    ("fixture", "path"),
+    ("example", "pointer", "key"),
     [
-        (FETCHED, ("bogus",)),
-        (FETCHED, ("recipe", "bogus")),
-        (FETCHED, ("output", "bogus")),
-        (FETCHED, ("requires", "bogus")),
+        (RecipeFixture.EXAMPLE_TAROT_MEANINGS, "/bogus", "bogus"),
+        (RecipeFixture.EXAMPLE_TAROT_MEANINGS, "/recipe/bogus", "recipe.bogus"),
+        (RecipeFixture.EXAMPLE_TAROT_MEANINGS, "/output/bogus", "output.bogus"),
+        (RecipeFixture.EXAMPLE_TAROT_MEANINGS, "/requires/bogus", "requires.bogus"),
     ],
 )
-def test_unknown_key(fixture: Path, path: Path_) -> None:
-    finding = only(data(fixture), (path, 1))
-    assert finding.key == keypath(path)
-    assert finding.message == "this lxx knows no such key"
+def test_unknown_key(example: RecipeFixture, pointer: str, key: str) -> None:
+    finding = only(example, put(pointer, 1))
+    assert finding.key == key
+    assert finding.message == "unknown key"
 
 
 # --- values ---------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
-    ("path", "value"),
+    "patch",
     [
-        (("recipe", "identifier"), "org.example.press/esoterica/almanac"),
-        (("recipe", "identifier"), "org.example.press/recipe/"),
-        (("recipe", "release"), 0),
-        (("recipe", "release"), "3"),
-        (("recipe", "summary"), ""),
-        (("output", "kind"), "spread"),
-        (("output", "version"), "1.0-3"),
-        (("output", "version"), "v1"),
-        (("requires", "lxx"), "newest"),
-        (("requires",), DELETE),
+        put("/recipe/identifier", "org.example/esoterica/example-tarot-meanings"),
+        put("/recipe/identifier", "org.example/recipe/"),
+        put("/recipe/release", 0),
+        put("/recipe/release", "3"),
+        put("/recipe/summary", ""),
+        put("/output/kind", "spread"),
+        put("/output/version", "1.0-3"),
+        put("/output/version", "v1"),
+        put("/requires/lxx", "newest"),
+        remove("/requires"),
     ],
 )
-def test_rejected_values(path: Path_, value: object) -> None:
-    assert problems(data(FETCHED), (path, value))
+def test_rejected_values(patch: PatchOp) -> None:
+    assert problems(RecipeFixture.EXAMPLE_TAROT_MEANINGS, patch)
 
 
 def test_messages_never_quote_the_value() -> None:
-    finding = only(data(FETCHED), (("output", "version"), "Velvet-Thunder"))
+    finding = only(
+        RecipeFixture.EXAMPLE_TAROT_MEANINGS, put("/output/version", "Velvet-Thunder")
+    )
     assert finding.key == "output.version"
     assert "Velvet" not in str(finding)
-    finding = only(data(FETCHED), (("output", "kind"), "Marble Owl"))
+    finding = only(RecipeFixture.EXAMPLE_TAROT_MEANINGS, put("/output/kind", "Marble Owl"))
     assert "Marble" not in str(finding)
-    finding = only(data(FETCHED), (("requires", "lxx"), "Copper Kettle"))
+    finding = only(RecipeFixture.EXAMPLE_TAROT_MEANINGS, put("/requires/lxx", "Copper Kettle"))
     assert str(finding) == (
         "error: arcana-build.toml: requires.lxx: not a PEP 440 version specifier"
     )

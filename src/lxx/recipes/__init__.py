@@ -1,1 +1,1 @@
-"""Recipes: arcana-build.toml, its lint and its zip"""
+"""Implementation of arcana-build.toml files"""

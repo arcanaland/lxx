@@ -1,13 +1,4 @@
-"""The schema of arcana-build.toml, format 1
-
-Every table is frozen and refuses keys it doesn't know. `parse` checks `format`
-before anything else, so a recipe from a later format is refused by number
-rather than by whichever key it adds first.
-
-No message here quotes a string value from a recipe: a CI log that prints a
-finding mustn't carry text from the work. Messages name keys, counts and
-lxx's own vocabulary.
-"""
+"""The arcana-build.toml schema"""
 
 from __future__ import annotations
 
@@ -23,7 +14,7 @@ FORMAT = 1
 
 
 def fail(message: str, at: tuple[str | int, ...] | None = None) -> PydanticCustomError:
-    """A validation error with lxx's own message, optionally placed at a key path."""
+    """A validation error"""
     context: dict[str, object] = {"message": message}
     if at is not None:
         context["at"] = at
@@ -56,9 +47,10 @@ class Strict(BaseModel):
 
 
 class RecipeHeader(Strict):
-    # <realm>/recipe/<slug>. The slug names the packed zip, so it is a safe file name.
-    identifier: Annotated[str, Field(pattern=r"^[^/\s]+/recipe/[A-Za-z0-9][A-Za-z0-9._-]*$")]
     release: Annotated[int, Field(ge=1)]
+
+    # format matches ${REALM}/recipe/${SLUG}
+    identifier: Annotated[str, Field(pattern=r"^[^/\s]+/recipe/[A-Za-z0-9][A-Za-z0-9._-]*$")]
     summary: Text
 
     @property
@@ -140,12 +132,12 @@ class RecipeError(Exception):
 
 
 def findings(exc: ValidationError, file: str) -> list[Finding]:
-    """pydantic's errors as findings, without the input values pydantic may quote."""
+    """pydantic's errors as findings"""
     out = []
+
     for error in exc.errors(include_url=False):
         context = error.get("ctx") or {}
         at = context.get("at")
-        # `at` is relative to where pydantic placed the error
         extra: Key = (
             tuple(p for p in at if isinstance(p, str | int)) if isinstance(at, tuple) else ()
         )
@@ -153,7 +145,7 @@ def findings(exc: ValidationError, file: str) -> list[Finding]:
         if error["type"] == "lxx":
             message = error["msg"]
         elif error["type"] == "extra_forbidden":
-            message = "this lxx knows no such key"
+            message = "unknown key"
         elif error["type"] == "missing":
             message = "required"
         else:
@@ -177,20 +169,22 @@ def _describe(value: object) -> str:
 def check_format(data: dict[str, object]) -> Finding | None:
     """An unknown or missing `format` is refused by number, before any other key is read."""
     value = data.get("format")
-    known_formats = f"this lxx reads format {FORMAT}"
+    known_formats = f"this tool supports format {FORMAT}"
+
     if value is None:
-        message = f"`format` is missing; {known_formats}"
+        message = f"{known_formats} but no format value found"
     elif isinstance(value, bool) or not isinstance(value, int):
-        message = f"`format` is {_describe(value)}, not an integer; {known_formats}"
+        message = f"format is {_describe(value)} but expected an integer"
     elif value != FORMAT:
-        message = f"format {value} is unknown; {known_formats}"
+        message = f"{known_formats} but format value {value} is unknown"
     else:
         return None
+
     return Finding("error", FILE, "format", message)
 
 
 def parse(data: dict[str, object]) -> Recipe:
-    """A recipe from the TOML of arcana-build.toml, or RecipeError."""
+    """Parse the arcana-build.toml manifest as a dict to a Recipe."""
     problem = check_format(data)
     if problem is not None:
         raise RecipeError([problem])
