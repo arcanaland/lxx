@@ -1,0 +1,14 @@
+format = 1
+
+[recipe]
+identifier = "org.example/recipe/example-tarot"
+release = 2
+summary = "Builds the Example Tarot .tarotdeck package."
+
+[output]
+kind = "deck"
+identifier = "org.example/deck/example-tarot"
+version = "1.0.0"
+
+[requires]
+lxx = ">=0"

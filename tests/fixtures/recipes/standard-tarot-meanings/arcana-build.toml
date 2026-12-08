@@ -1,0 +1,14 @@
+format = 1
+
+[recipe]
+identifier = "example.standard/recipe/standard-tarot-meanings"
+release = 1
+summary = "Builds the esoterica pack for the Standard Tarot deck from its ebook"
+
+[output]
+kind = "esoterica"
+identifier = "example.standard/esoterica/standard-tarot-meanings"
+version = "1.0"
+
+[requires]
+lxx = ">=0"
