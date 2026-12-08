@@ -1,0 +1,10 @@
+# Its schema is TASK-001's. Lint reads it as TOML only.
+[[card]]
+id = "major_arcana.00"
+member = "scans/00.png"
+sha256 = "8888888888888888888888888888888888888888888888888888888888888888"
+
+[[card]]
+id = "major_arcana.01"
+member = "scans/01.png"
+sha256 = "9999999999999999999999999999999999999999999999999999999999999999"

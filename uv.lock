@@ -74,6 +74,7 @@ dependencies = [
     { name = "esoterica-corpus" },
     { name = "esoterica-spec" },
     { name = "mobi" },
+    { name = "packaging" },
     { name = "pydantic" },
 ]
 
@@ -89,6 +90,7 @@ requires-dist = [
     { name = "esoterica-corpus", git = "https://github.com/arcanaland/esoterica?subdirectory=packages%2Fesoterica-corpus&rev=3ef548c775f532b02001900790e0640cfc95d108" },
     { name = "esoterica-spec", git = "https://github.com/arcanaland/esoterica?subdirectory=packages%2Fesoterica-spec&rev=3ef548c775f532b02001900790e0640cfc95d108" },
     { name = "mobi", specifier = "==0.4.1" },
+    { name = "packaging", specifier = ">=24" },
     { name = "pydantic", specifier = ">=2" },
 ]
 

@@ -1,0 +1,39 @@
+# An invented deck recipe over invented scans
+format = 1
+
+[recipe]
+identifier = "org.example.studio/recipe/example-majors"
+release = 2
+summary = "Builds an invented majors deck from its published scans"
+
+[output]
+kind = "deck"
+identifier = "org.example.studio/deck/example-majors"
+version = "1.0.0"
+
+[requires]
+lxx = ">=0"
+
+[[input]]
+name = "scans"
+kind = "fetched"
+url = [
+  "https://archive.example.org/example-majors/scans.zip",
+  "https://mirror.example.net/example-majors/scans.zip",
+]
+sha256 = "6666666666666666666666666666666666666666666666666666666666666666"
+size = 52428800
+binding = "lxx-pixels/1"
+cards = "cards.toml"
+
+[build]
+step = "deckle/1"
+card_height_mm = 120.0
+corner_radius_mm = 3
+deck = "deck.toml"
+files = ["ATTRIBUTION.md"]
+
+[expect]
+cards = 2
+backs = 1
+sha256 = "7777777777777777777777777777777777777777777777777777777777777777"
