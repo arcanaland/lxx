@@ -1,0 +1,7 @@
+toml-version = "v1.0.0"
+
+[format.rules]
+indent-width = 4
+
+[schema]
+enabled = false

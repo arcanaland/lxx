@@ -12,3 +12,34 @@ version = "1.0"
 
 [requires]
 lxx = ">=0"
+
+[[input]]
+name = "book"
+kind = "fetched"
+url = ["https://example.org/example-tarot-meanings/text.txt"]
+sha256 = "1111111111111111111111111111111111111111111111111111111111111111"
+size = 4096
+
+[input.extract]
+step = "plain/1"
+normalize = ["nfc", "lf", "rstrip", "squeeze-blank", "trim"]
+
+[input.canonical]
+sha256 = "2222222222222222222222222222222222222222222222222222222222222222"
+lines = 120
+
+[build]
+step = "esoterica/1"
+parser = "spans/1"
+spans = "spans.toml"
+drops = "drops.toml"
+
+[build.meta]
+schema_version = "1.0"
+name = "Example Tarot Meanings"
+passage_order = ["text"]
+
+[expect]
+cards = 2
+"passages.*" = 2
+sha256 = "3333333333333333333333333333333333333333333333333333333333333333"
