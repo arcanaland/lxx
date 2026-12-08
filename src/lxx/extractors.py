@@ -11,6 +11,7 @@ from __future__ import annotations
 import shutil
 from html.parser import HTMLParser
 from pathlib import Path
+from typing import override
 
 # Tags that end a line.
 BLOCK = frozenset(
@@ -38,7 +39,8 @@ class _Text(HTMLParser):
     def in_note_ref(self) -> bool:
         return self.sup > 0 and any(self.links)
 
-    def handle_starttag(self, tag: str, attrs) -> None:
+    @override
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in SKIP:
             self.skip += 1
         elif tag == "sup":
@@ -48,6 +50,7 @@ class _Text(HTMLParser):
         elif tag in BLOCK:
             self.out.append("\n")
 
+    @override
     def handle_endtag(self, tag: str) -> None:
         if tag in SKIP:
             self.skip -= 1
@@ -59,6 +62,7 @@ class _Text(HTMLParser):
         elif tag in BLOCK:
             self.out.append("\n")
 
+    @override
     def handle_data(self, data: str) -> None:
         if not self.skip and not self.in_note_ref():
             self.out.append(data)
