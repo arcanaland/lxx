@@ -2,9 +2,14 @@
 *.local.md
 .claude
 agent*/
-lefthook-local.yml
 
-# Supplied inputs and anything built from them never enter this repository
+lefthook-local.yml
+WIP/
+
+__pycache__/
+.venv/
+
+# build artifacts
 dist/
 *.part
 *.png
@@ -16,5 +21,3 @@ dist/
 *.tiff
 *.bmp
 
-__pycache__/
-.venv/
