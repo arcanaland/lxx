@@ -1,0 +1,664 @@
+# Arcana Recipe Format
+
+> Maintained By: [Arcana Land](https://github.com/arcanaland)
+>
+> Version: format 1 (draft)
+
+## Table of Contents
+
+- [1. Introduction](#1-introduction)
+  - [1.1 Scope and Design Goals](#11-scope-and-design-goals)
+  - [1.2 Document Conventions](#12-document-conventions)
+  - [1.3 Terminology](#13-terminology)
+  - [1.4 Versioning and Compatibility](#14-versioning-and-compatibility)
+  - [1.5 References](#15-references)
+- [2. The Recipe Directory](#2-the-recipe-directory)
+  - [2.1 Layout](#21-layout)
+  - [2.2 File Format and Encoding](#22-file-format-and-encoding)
+  - [2.3 Included Paths](#23-included-paths)
+  - [2.4 What a Recipe Holds](#24-what-a-recipe-holds)
+- [3. The Header](#3-the-header)
+  - [3.1 `format`](#31-format)
+  - [3.2 `[recipe]`](#32-recipe)
+  - [3.3 `[output]`](#33-output)
+  - [3.4 `[requires]`](#34-requires)
+- [4. Inputs](#4-inputs)
+  - [4.1 Common Keys](#41-common-keys)
+  - [4.2 `fetched`](#42-fetched)
+  - [4.3 `supplied`](#43-supplied)
+  - [4.4 `vendored`](#44-vendored)
+  - [4.5 Text Inputs](#45-text-inputs)
+  - [4.6 Image Inputs](#46-image-inputs)
+- [5. The Build Step](#5-the-build-step)
+  - [5.1 `esoterica/1`](#51-esoterica1)
+  - [5.2 `deckle/1`](#52-deckle1)
+- [6. Expectations](#6-expectations)
+- [7. The Escape Hatch](#7-the-escape-hatch)
+- [8. The Vocabulary](#8-the-vocabulary)
+  - [8.1 Extract Steps](#81-extract-steps)
+  - [8.2 Normalize Steps](#82-normalize-steps)
+  - [8.3 Bindings](#83-bindings)
+  - [8.4 Parsers](#84-parsers)
+- [9. Included Files](#9-included-files)
+  - [9.1 `spans.toml`](#91-spanstoml)
+  - [9.2 `drops.toml`](#92-dropstoml)
+  - [9.3 `cards.toml`](#93-cardstoml)
+- [10. The Recipe Package](#10-the-recipe-package)
+- [11. Building](#11-building)
+- [12. Linting (Informative)](#12-linting-informative)
+- [Appendix A: Open Questions](#appendix-a-open-questions)
+- [Appendix B: Examples](#appendix-b-examples)
+
+## 1. Introduction
+
+### 1.1 Scope and Design Goals
+
+An *arcana recipe* is a set of instructions that builds an Arcana Land artifact (e.g., a [tarot deck](https://github.com/arcanaland/specifications/blob/main/DECK.md) or [esoterica pack](https://github.com/arcanaland/specifications/blob/main/ESOTERICA.md) from source files. A recipe does not contain media from the work it builds.
+
+The format is designed for:
+
+- Byte-identical output through version pins of sources along with hashes of the canonical form of the source.
+- Describing sources that can either be fetched externally or bundled with the recipe, if licensing terms allow.
+- Simple cataloging for Arcana Land and byte-reproducible zip ([§10](#10-the-recipe-package)).
+
+### 1.2 Document Conventions
+
+The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY" and "OPTIONAL" in this document are to be interpreted as described in BCP 14 ([RFC 2119](https://www.rfc-editor.org/rfc/rfc2119), [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174)) when, and only when, they appear in all capitals.
+
+Sections titled (Informative) contain no requirements, and all Notes and Examples are informative. Everything else is normative. Where an example appears to conflict with a rule, the rule governs.
+
+This document addresses three actors. **Authors** write recipes. **Builders** read a recipe and produce its package. **Linters** check a recipe before it is published. lxx is a builder and a linter.
+
+### 1.3 Terminology
+
+| Term | Meaning |
+| --- | --- |
+| **canonical text** | The extracted and normalized text from a source. The recipe pins it by hash and line count ([§4.5](#45-text-inputs)). |
+| **exact recipe** | A recipe whose bytes are fully determined by its inputs ([§8.3](#83-bindings)). |
+| **hatch** | A shell command via `untrusted-build-command` used in place of a vocabulary term ([§7](#7-the-escape-hatch)). |
+| **include** | A file in the recipe directory ([§2.3](#23-included-paths)). |
+| **input** | A required build file named by hash. It is `fetched`, `supplied` or `vendored` ([§4](#4-inputs)). |
+| **slot** | A key whose value is a vocabulary term: `extract.step`, `binding`, `[build].parser` or `[build].step`. |
+| **term** | A name from the vocabulary written `name/N`, such as `spans/1` ([§8](#8-the-vocabulary)). |
+
+### 1.4 Versioning and Compatibility
+
+The format and the vocabulary are versioned separately.
+
+**`format`** ([§3.1](#31-format)) is an integer that changes only when an existing key's meaning changes or a key is removed. Adding a key, a table or a term doesn't change it. Every table refuses unknown keys, so a builder that predates a key refuses a recipe that uses it, and the recipe's `[requires].lxx` ([§3.4](#34-requires)) says which builder it needs.
+
+**Terms** carry their own version as `name/N`. A term version, once shipped, MUST NOT be removed and MUST NOT change its output. A change that could alter one byte of a build's output ships as `name/N+1` alongside the old version. A recipe written against `spans/1` keeps building the same bytes on every later lxx.
+
+Keys that produce no bytes themselves aren't versioned: `[[input]].kind`, the normalize steps (a closed set, [§8.2](#82-normalize-steps)) and the card transforms.
+
+### 1.5 References
+
+| Reference | Title | Where used |
+| --- | --- | --- |
+| **BCP 14** | [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119), [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174) | [§1.2](#12-document-conventions) |
+| **TOML 1.0.0** | [toml.io/en/v1.0.0](https://toml.io/en/v1.0.0) | [§2.2](#22-file-format-and-encoding) |
+| **Tarot Deck Specification** | [DECK.md](https://github.com/arcanaland/specifications/blob/main/DECK.md) | [§3.3](#33-output), [§5.2](#52-deckle1) |
+| **Esoterica Specification** | [ESOTERICA.md](https://github.com/arcanaland/specifications/blob/main/ESOTERICA.md) | [§3.3](#33-output), [§5.1](#51-esoterica1) |
+| **PEP 440** | [Version specifiers](https://packaging.python.org/en/latest/specifications/version-specifiers/) | [§3.4](#34-requires) |
+| **Unicode Normalization** | [UAX #15](https://unicode.org/reports/tr15/) | [§8.2](#82-normalize-steps) |
+| **APPNOTE** | [.ZIP File Format Specification](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT) | [§10](#10-the-recipe-package) |
+| **esoterica-corpus** (informative) | The esoterica build pipeline, [arcanaland/esoterica](https://github.com/arcanaland/esoterica) | [§5.1](#51-esoterica1), [§9.2](#92-dropstoml) |
+| **deckle** (informative) | The deck builder, [arcanaland/deckle](https://github.com/arcanaland/deckle) | [§5.2](#52-deckle1) |
+
+## 2. The Recipe Directory
+
+### 2.1 Layout
+
+A recipe is a directory with a file named **`arcana-build.toml`** at its root. Other files in the directory are included by relative path from `arcana-build.toml`.
+
+```
+example-tarot-meanings/
+├── arcana-build.toml
+├── spans.toml        # [build].spans
+└── drops.toml        # [build].drops
+```
+
+A recipe directory MUST NOT contain a symbolic link, at any depth. Every entry under it is a regular file or a directory.
+
+A path with a component that starts with `.` (such as `.git/` or `.editorconfig`) is outside the recipe. Builders, linters and the package rule ([§10](#10-the-recipe-package)) ignore it, and an include MUST NOT name it.
+
+### 2.2 File Format and Encoding
+
+`arcana-build.toml` and every included `.toml` file MUST be valid TOML 1.0.0 encoded as UTF-8.
+
+Every table this document defines is closed. A builder MUST refuse a key it doesn't define, except in `[build.meta]` ([§5.1](#51-esoterica1)) and `[expect]` ([§6](#6-expectations)), which are open by design.
+
+Values have the TOML type given for them. A builder MUST NOT coerce between types: the string `"1"` is not the integer `1`. An integer is accepted where a float is given.
+
+A **sha256** value is 64 lowercase hexadecimal characters. A **size** is a non-negative integer count of bytes.
+
+### 2.3 Included Paths
+
+Every key that names a file in the recipe (`[[input]].path`, `[[input]].cards`, `[build].spans`, `[build].drops`, `[build].deck`, `[build].files`) takes an **included path**, which:
+
+- MUST be relative and use `/` as its separator. It MUST NOT start with `/` or contain `\`.
+- MUST NOT contain a `..` component, or any component that starts with `.`.
+- MUST name an existing regular file inside the recipe directory, and MUST NOT pass through a symbolic link.
+
+### 2.4 What a Recipe Holds
+
+A recipe MUST NOT contain the text of the work it builds, its images, or either of them encoded in any form. Every file in the recipe directory MUST be UTF-8 text.
+
+> Note: a linter can only approximate this rule. [§12](#12-linting-informative) lists the checks lxx runs. A recipe built only from `fetched` open works may still quote short names and titles from them in its included files, such as a deck's card names.
+
+## 3. The Header
+
+The header is common to every recipe, whatever it builds.
+
+### 3.1 `format`
+
+`format` is a REQUIRED top-level integer. This document defines format `1`.
+
+A builder MUST read `format` before validating any other key, and MUST refuse a recipe whose `format` is missing, isn't an integer, or isn't one it supports. The refusal names the value it found and the formats the builder supports.
+
+### 3.2 `[recipe]`
+
+The recipe's own identity. REQUIRED.
+
+| Key | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `identifier` | string | yes | `<realm>/recipe/<slug>`. The realm contains no `/` or whitespace. The slug matches `[A-Za-z0-9][A-Za-z0-9._-]*`, so it's safe to use as a file name |
+| `release` | integer ≥ 1 | yes | The recipe's own revision. It increases when the recipe changes but its output's version doesn't |
+| `summary` | string | yes | A non-empty, one-line description |
+
+### 3.3 `[output]`
+
+The package the recipe builds. REQUIRED. A recipe builds exactly one package.
+
+| Key | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `kind` | string | yes | `"esoterica"` or `"deck"` |
+| `identifier` | string | yes | The package's identifier. Non-empty |
+| `version` | string | yes | Dot-separated non-negative integers, such as `"1.0"` or `"1.0.0"`, compared as tuples of integers |
+
+### 3.4 `[requires]`
+
+| Key | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `lxx` | string | yes | A PEP 440 version specifier, such as `">=0.4"`, for the lxx versions that build this recipe |
+
+`[requires]` is REQUIRED. Because every table is closed ([§2.2](#22-file-format-and-encoding)), `[requires].lxx` is how a recipe declares a key or term added after format 1 was first published.
+
+## 4. Inputs
+
+`[[input]]` is an array of tables with at least one entry. Each entry is one file the build reads, identified by `kind`.
+
+### 4.1 Common Keys
+
+| Key | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `name` | string | yes | Matches `[a-z][a-z0-9-]*`. Unique among the recipe's inputs |
+| `kind` | string | yes | `"fetched"`, `"supplied"` or `"vendored"` |
+
+An input that yields text adds `extract` and `canonical` ([§4.5](#45-text-inputs)). An input that yields card images adds `binding` and `cards` ([§4.6](#46-image-inputs)). An input MUST NOT have both pairs. It MAY have neither, for example a vendored file that a hatch reads.
+
+A builder MUST check each input against its hash before any step reads it.
+
+### 4.2 `fetched`
+
+A file the builder downloads.
+
+| Key | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `url` | array of strings | yes | At least one URL, each starting with `https://`. Mirrors of one file, tried in order |
+| `sha256` | sha256 | yes | The file's hash |
+| `size` | size | yes | The file's size |
+
+Because the hash names the file, a builder MAY cache fetched files by sha256 and MAY try the URLs in any order. Listing an author's URL after a mirror is how a recipe keeps both provenance and a fallback.
+
+### 4.3 `supplied`
+
+A file the builder already holds and that the recipe can't point to.
+
+| Key | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `accepted` | array of tables | yes | At least one file the builder may hold. Each entry has the keys below |
+| `accepted[].sha256` | sha256 | yes | |
+| `accepted[].size` | size | yes | |
+| `accepted[].format` | string | yes | The file's format, such as `"mobi"`. Non-empty. Informative |
+| `accepted[].label` | string | yes | Which edition or release this is, so a builder can tell what they hold. Non-empty |
+
+**A `supplied` input has no `url`.** If a legitimate URL existed, the input would be `fetched`. A builder MUST refuse a `url` key on a supplied input with a message that says so, not only as an unknown key.
+
+A builder finds a supplied file by its hash, among files it was given. lxx looks under the directory named by `$LXX_SUPPLIED`, or accepts a path for one input with `lxx build --input NAME=PATH`. A builder MUST NOT record the path where it found a supplied file in anything it writes.
+
+When an input has several `accepted` entries, each of them MUST yield the same canonical text ([§4.5](#45-text-inputs)). That's what lets builders holding different editions build the same bytes.
+
+### 4.4 `vendored`
+
+A file shipped inside the recipe.
+
+| Key | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `path` | included path | yes | Where it is in the recipe directory |
+| `sha256` | sha256 | yes | Its hash |
+
+[§2.4](#24-what-a-recipe-holds) still applies: a vendored file is UTF-8 text and carries nothing from the work.
+
+### 4.5 Text Inputs
+
+| Key | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `extract` | table | with `canonical` | How to turn the file into text |
+| `extract.step` | term | one of `step` or the hatch | An extract step ([§8.1](#81-extract-steps)) |
+| `extract.untrusted-build-command` | string | one of `step` or the hatch | A shell command whose standard output is the text ([§7](#7-the-escape-hatch)) |
+| `extract.normalize` | array of strings | yes | Normalize steps applied in order ([§8.2](#82-normalize-steps)). It MAY be empty |
+| `canonical` | table | with `extract` | The text the steps produce |
+| `canonical.sha256` | sha256 | yes | sha256 over the canonical text's UTF-8 bytes |
+| `canonical.lines` | integer ≥ 0 | yes | The number of LF characters in the canonical text |
+
+`extract` and `canonical` appear together or not at all. `extract` has exactly one of `step` and `untrusted-build-command`.
+
+The **canonical text** is the extract step's output with the normalize steps applied in the order listed. A builder MUST fail when its sha256 or its line count differs from `canonical`, and MUST NOT pass a text that fails to any later step.
+
+The canonical text's **lines** are its contents split on LF, without a final empty element after a trailing LF. Lines are numbered from 1. They are the positions `spans.toml` and `drops.toml` refer to.
+
+### 4.6 Image Inputs
+
+| Key | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `binding` | term | with `cards` | How the cards are identified among the input's images ([§8.3](#83-bindings)) |
+| `cards` | included path | with `binding` | The card list ([§9.3](#93-cardstoml)) |
+
+`binding` and `cards` appear together or not at all.
+
+## 5. The Build Step
+
+`[build]` is REQUIRED. It has exactly one of `step` (a term) or `untrusted-build-command` ([§7](#7-the-escape-hatch)). The rest of the table depends on the step.
+
+| Step | Builds `[output].kind` | Needs |
+| --- | --- | --- |
+| `esoterica/1` | `"esoterica"` | at least one text input |
+| `deckle/1` | `"deck"` | at least one image input |
+| `untrusted-build-command` | either | nothing |
+
+### 5.1 `esoterica/1`
+
+Builds an esoterica pack with the esoterica-corpus pipeline, from a text input and a parser.
+
+| Key | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `step` | `"esoterica/1"` | yes | |
+| `parser` | term | yes | Reads the canonical text's structure ([§8.4](#84-parsers)) |
+| `spans` | included path | yes | The parser's span file ([§9.1](#91-spanstoml)) |
+| `drops` | included path | no | Lines the build consumes without output ([§9.2](#92-dropstoml)) |
+| `meta` | table | no | Passed to esoterica-corpus as the pack's metadata and output settings. Its keys are esoterica's, and this format doesn't check them |
+
+**Pending.** Which text input the step reads when there are several, and the form of the package file `[expect].sha256` is computed over ([Appendix A](#appendix-a-open-questions)).
+
+### 5.2 `deckle/1`
+
+Builds a Tarot Canvas deck with deckle, from the card images an image input binds.
+
+| Key | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `step` | `"deckle/1"` | yes | |
+| `card_height_mm` | float > 0 | yes | The printed card's trim height in millimetres. deckle derives the deck's resolution from it |
+| `corner_radius_mm` | float > 0 | no | The printed card's corner radius |
+| `deck` | included path | yes | The deck's metadata in DECK.md's form, which the built deck carries |
+| `files` | array of included paths | no | Files copied unchanged into the deck at the same relative paths, such as name tables and a license |
+
+DECK.md's validator, not this format, checks `deck` and `files`.
+
+**Pending.** `deckle/1`'s full definition waits on the deckle adapter.
+
+## 6. Expectations
+
+`[expect]` is OPTIONAL. It states what the build produces, and a builder MUST fail a build that doesn't match.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `sha256` | sha256 | The hash of the built package file |
+| any other key | integer ≥ 0 | A count of something in the output |
+
+**Counts for a deck** are `cards` and `backs`. A deck recipe MUST NOT use any other count key.
+
+**Counts for an esoterica pack** may use any key, and they're handed to esoterica-corpus's expected counts, so `cards = 78` and `"passages.*" = 312` are both legal. esoterica-corpus defines what each key counts.
+
+**`sha256` is required to publish an exact recipe.** A linter MUST refuse an exact recipe ([§1.3](#13-terminology)) that has no `[expect].sha256`. While a recipe is being written, a builder SHOULD warn when it's missing and MAY build anyway. A recipe whose binding isn't exact (a perceptual hash, for instance) can't promise identical bytes, so it leaves out `sha256` and keeps its counts.
+
+## 7. The Escape Hatch
+
+`untrusted-build-command` stands in for a vocabulary term in exactly two places. In each, hashes check what goes in and what comes out.
+
+```toml
+# In place of extract.step: one string. Its stdout is the text.
+# normalize and canonical still apply to what it writes.
+[input.extract]
+untrusted-build-command = "sh ./extract.sh \"$LXX_INPUT\""
+normalize = ["lf"]
+
+# In place of [build].step: a non-empty array of strings, run in order.
+# It writes the package into $LXX_OUT, and [expect] still applies.
+[build]
+untrusted-build-command = ["sh ./build.sh"]
+```
+
+A builder runs each command with `sh -c`, in a scratch directory, with this environment:
+
+| Variable | Extract | Build | Value |
+| --- | --- | --- | --- |
+| `LXX_RECIPE` | yes | yes | The recipe directory |
+| `LXX_INPUT` | yes | no | The verified input file |
+| `LXX_WORK` | no | yes | A directory holding every verified input at `$LXX_WORK/<name>` |
+| `LXX_OUT` | no | yes | The directory the command writes the package into |
+
+A command MUST NOT be given `$LXX_SUPPLIED` or the location of any file other than its own inputs.
+
+A builder MUST print a warning that names each command before running it. It MUST be able to refuse every hatch (lxx: `lxx build --no-untrusted`) and MUST record each command it ran in the build's provenance. A linter MUST warn about each hatch, since it can't check a command, or a script the command runs, for text from the work, and in strict mode (lxx: `lxx recipe lint --strict`) MUST treat each one as an error.
+
+A builder doesn't sandbox a hatch or restrict its network access. A hatch that reaches the network may make the build unreproducible, and `[expect].sha256` is what catches that.
+
+> Note: a hatch is how a recipe uses a step before lxx has it. Once the step is added to the vocabulary and reproduces the hatch's output exactly, `[expect].sha256` doesn't change.
+
+## 8. The Vocabulary
+
+These are every term format 1 defines. A builder MUST refuse a term it doesn't know, naming the terms it does know for that slot.
+
+| Slot | Term | Status |
+| --- | --- | --- |
+| `extract.step` | `plain/1` | Defined, [§8.1](#81-extract-steps) |
+| `extract.step` | `mobi6-html/1` | Defined, [§8.1](#81-extract-steps) |
+| `binding` | `lxx-pixels/1` | **Pending**, [§8.3](#83-bindings) |
+| `[build].parser` | `spans/1` | Defined, [§8.4](#84-parsers) |
+| `[build].step` | `esoterica/1` | **Pending**, [§5.1](#51-esoterica1) |
+| `[build].step` | `deckle/1` | **Pending**, [§5.2](#52-deckle1) |
+
+A recipe MAY name a Pending term, so it can be written and linted before the term is built. A builder that doesn't yet implement a term MUST refuse to build with it.
+
+### 8.1 Extract Steps
+
+**`plain/1`.** The file's bytes, decoded as UTF-8. Bytes that aren't valid UTF-8 fail the step.
+
+**`mobi6-html/1`.** The file is a MOBI 6 ebook. The step unpacks its HTML text (in lxx, the `mobi` package's `mobi7/book.html`). Any other layout fails the step. The HTML becomes text as follows:
+
+- The output is the document's character data, with character references decoded.
+- An LF is emitted at the start and end of each of these elements: `p`, `div`, `br`, `h1`–`h6`, `li`, `tr`, `blockquote`, `table`, `ul`, `ol`, `dt`, `dd`, `hr`, `mbp:pagebreak`.
+- The content of `script` and `style` is dropped.
+- Character data inside both a `sup` element and an `a` element whose `href` starts with `#` is dropped. These are in-book note references.
+
+> Note: the unpacked HTML depends on the unpacking library, so lxx pins it. If it ever changes its output, that ships as `mobi6-html/2`.
+
+### 8.2 Normalize Steps
+
+A closed sst. Each step takes and returns a string.
+
+| Step | Effect |
+| --- | --- |
+| `nfc` | Unicode Normalization Form C |
+| `lf` | CR LF, then any remaining CR, become LF |
+| `rstrip` | Trailing whitespace is removed from each line |
+| `squeeze-blank` | A run of three or more LF becomes two, so blank lines never repeat |
+| `trim` | Leading and trailing LF are removed, then one LF is appended |
+
+### 8.3 Bindings
+
+A binding identifies each card among an image input's images by a hash of the image. A binding is **exact** if two images with the same hash are always the same picture, pixel for pixel.
+
+**`lxx-pixels/1`** (exact). **Pending.** The intended definition is the hash of the decoded pixels, not the file's bytes, so re-encoding a PNG, stripping metadata or moving an image into a zip doesn't change it:
+
+```
+sha256(b"lxx-pixels/1\n" + b"<w>x<h> RGBA8\n" + raw RGBA bytes)
+```
+
+where the image is decoded without applying EXIF orientation or ICC profiles and converted to 8-bit RGBA. 16-bit and multi-frame images fail.
+
+### 8.4 Parsers
+
+**`spans/1`** reads the canonical text by line ranges listed in a span file ([§9.1](#91-spanstoml)). Each span either gives a passage to a target or consumes lines as structure.
+
+- Spans MUST appear in text order and MUST NOT overlap.
+- A span's **lines** are those its range names. Its **kept lines** are the ones that aren't blank (a line is blank if it's empty after removing whitespace). A span with no kept lines fails.
+- A span's recorded `sha256` MUST equal the first 16 hex characters of sha256 over its kept lines joined by LF, encoded as UTF-8. A mismatch fails the build, because either the canonical text has moved or the span is wrong.
+- A content span's value is its kept lines joined by two LF characters when `shape = "string"`, or the array of its kept lines when `shape = "paragraphs"`.
+
+## 9. Included Files
+
+### 9.1 `spans.toml`
+
+The span file of `spans/1`, named by `[build].spans`.
+
+| Key | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `[[span]]` | array of tables | yes | At least one |
+| `lines` | string | yes | `"N"` or `"N-M"`, 1-based, with N ≤ M, inside the canonical text |
+| `sha256` | string | yes | 16 lowercase hex characters ([§8.4](#84-parsers)) |
+| `target` | string | content | An esoterica target, such as `card."major_arcana.00"` |
+| `key` | string | content | An entry key under the target, such as `passages.text` |
+| `claim` | string | structure | What the lines are, without quoting them, such as `"front matter"` |
+| `shape` | string | no | `"string"` (default) or `"paragraphs"`. Content spans only |
+
+A span has either `target` and `key` (content) or `claim` (structure), never both.
+
+### 9.2 `drops.toml`
+
+Lines the build consumes without output, in esoterica-corpus's drops format, named by `[build].drops`.
+
+| Key | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `schema` | integer | yes | The drops format's version. `1` |
+| `[[drop]]` | array of tables | no | |
+| `drop[].reason` | string | yes | Why, without quoting the text. Non-empty |
+| `drop[].lines` | string | one of | A line range, as in `spans.toml` |
+| `drop[].rule` | string | one of | `"blank"`: every blank line |
+
+**Pending.** The drops format has no published definition outside esoterica-corpus ([Appendix A](#appendix-a-open-questions)).
+
+### 9.3 `cards.toml`
+
+**Pending.** The card list of an image input, named by `[[input]].cards`. Until it's defined, a builder reads it only as TOML. The intended shape is:
+
+- `[[card]]`, one per card: `path` (deckle's card path, such as `major_arcana/00` or `card_backs/default`), `pixels` (the binding's hash), and optional transforms: `rotate` (90, 180 or 270, clockwise) and `crop = [x0, y0, x1, y1]` (in source pixels, applied after `rotate`).
+- `[[drop]]`, one per image the build ignores: `pixels` and `reason`.
+- A `[defaults]` table for a `crop` that every card shares.
+- Every image in the input is either a card or a drop, never both.
+
+## 10. The Recipe Package
+
+A recipe is published as a zip of its directory, media type `application/vnd.arcana-land.recipe+zip`, built by exactly one rule, so every builder gets the same bytes and the same sha256:
+
+1. Its entries are every regular file under the recipe directory, except any path with a component that starts with `.`. Each entry's name is the file's path relative to the directory, with `/` separators.
+2. Entries are sorted by the UTF-8 bytes of their names. There are no directory entries.
+3. Every entry is **stored** (compression method 0), not deflated.
+4. Every entry's modification time is `1980-01-01 00:00:00`. Its external attributes are those of a regular file with mode `0644` (`0o100644 << 16`), and its "version made by" names Unix (3).
+5. No entry has an extra field or a comment, and the archive has no comment.
+
+> Note: deflate's output isn't fixed across implementations, levels or versions, so two builders could disagree on a deflated zip's hash. A recipe is a few kilobytes of text, so storing costs nothing that matters.
+
+A tool that packages a recipe (lxx: `lxx recipe pack`) MUST lint it first and MUST NOT package a recipe that has a lint error.
+
+## 11. Building
+
+A builder builds a recipe in this order:
+
+1. Read `format` ([§3.1](#31-format)), then validate `arcana-build.toml` and every include. Refuse on any error.
+2. Resolve each input: fetch it, find it among supplied files, or read it from the recipe. Check its size and sha256.
+3. For each text input, extract, normalize and check the canonical text ([§4.5](#45-text-inputs)).
+4. Run the build step, or the build hatch ([§7](#7-the-escape-hatch)).
+5. Check `[expect]` ([§6](#6-expectations)).
+6. Write the package and its provenance.
+
+A failure at any step stops the build, and the builder writes no package.
+
+**Pending.** The provenance record: which inputs (by hash), terms, hatches and tool versions it lists.
+
+## 12. Linting (Informative)
+
+`lxx recipe lint` checks a recipe before it's published. It validates everything [§2](#2-the-recipe-directory)–[§9](#9-included-files) require, and adds these checks:
+
+| Check | Level | Applies to |
+| --- | --- | --- |
+| A file that isn't UTF-8 | error | every recipe |
+| A line containing 100 or more characters in a row from the base64 alphabet (a sha256 is 64 and passes) | error | every recipe |
+| A file nothing references, besides `arcana-build.toml` (packaging would publish it) | warning | every recipe |
+| A symbolic link anywhere | error | every recipe |
+| A hatch | warning, error under `--strict` | every recipe |
+| The running lxx doesn't satisfy `[requires].lxx` | warning | every recipe |
+| An exact recipe with no `[expect].sha256` | error | every recipe |
+| A TOML key or string value over 280 characters (a heuristic for quoted prose) | error | recipes with a `supplied` input |
+| A file that isn't TOML, which lint can't check for text | warning | recipes with a `supplied` input |
+
+Each finding is one line: the level, the file, the TOML key path and a message. **A finding never quotes a value from the recipe**, so a CI log can't carry text from the work. A key that might be prose is shown as `"…"`.
+
+The checks that keep text out apply only to recipes with a `supplied` input, which is what they protect. A recipe built entirely from open, fetched works may quote names and short titles from them.
+
+## Appendix A: Open Questions
+
+| Question | Where it's decided |
+| --- | --- |
+| The `cards.toml` schema, `[defaults]` crops, and whether lint checks that no string matches the name of a supplied file | Revision of the pixel-hash work ([§9.3](#93-cardstoml)) |
+| `lxx-pixels/1`'s definition, and whether a perceptual binding is added | The same ([§8.3](#83-bindings)) |
+| Which text input `esoterica/1` reads when there are several, and what package file `[expect].sha256` covers for a pack | `lxx build` ([§5.1](#51-esoterica1)) |
+| `deckle/1`'s full definition | The deckle adapter ([§5.2](#52-deckle1)) |
+| The provenance record | `lxx build` ([§11](#11-building)) |
+| Whether a supplied file not listed in `accepted` but yielding the canonical text is accepted (esoterica-corpus accepts one, with a note) | `lxx build` ([§4.3](#43-supplied)) |
+| Whether `plain/1` keeps or removes a leading byte order mark | `plain/1` ([§8.1](#81-extract-steps)) |
+| A published definition of `drops.toml` | esoterica ([§9.2](#92-dropstoml)) |
+| Whether `[output].identifier` must be a qualified identifier with a type segment matching `kind` | This document ([§3.3](#33-output)) |
+| Whether a recipe zip needs DECK.md's rule of a stored `mimetype` entry first. If it's adopted, recipes already published keep their bytes | specifications ([§10](#10-the-recipe-package)) |
+| The catalog entry's version string (`<output version>-<release>` or otherwise) | reliquary ([§1.1](#11-scope-and-design-goals)) |
+
+## Appendix B: Examples
+
+Hashes in these examples are invented.
+
+**An esoterica pack from an open, fetched text.** Pixie Harris's CC0 guidebook:
+
+```toml
+format = 1
+
+[recipe]
+identifier = "org.example/recipe/example-tarot-meanings"
+release = 1
+summary = "Builds the esoterica pack for the Example Tarot deck"
+
+[output]
+kind = "esoterica"
+identifier = "org.example/esoterica/example-tarot-meanings"
+version = "1.0"
+
+[requires]
+lxx = ">=0"
+
+[[input]]
+name = "book"
+kind = "fetched"
+url = ["https://example.org/example-tarot-meanings/text.txt"]
+sha256 = "1111111111111111111111111111111111111111111111111111111111111111"
+size = 4096
+
+[input.extract]
+step = "plain/1"
+normalize = ["nfc", "lf", "rstrip", "squeeze-blank", "trim"]
+
+[input.canonical]
+sha256 = "2222222222222222222222222222222222222222222222222222222222222222"
+lines = 120
+
+[build]
+step = "esoterica/1"
+parser = "spans/1"
+spans = "spans.toml"
+drops = "drops.toml"
+
+[build.meta]
+schema_version = "1.0"
+name = "Example Tarot Meanings"
+passage_order = ["text"]
+
+[expect]
+cards = 2
+"passages.*" = 2
+sha256 = "3333333333333333333333333333333333333333333333333333333333333333"
+```
+
+Its `spans.toml`:
+
+```toml
+[[span]]
+lines = "1-2"
+sha256 = "0123456789abcdef"
+claim = "front matter"
+
+[[span]]
+lines = "3-10"
+sha256 = "fedcba9876543210"
+target = 'card."major_arcana.00"'
+key = "passages.text"
+```
+
+**The same kind of pack from a supplied ebook.** Standard Playing Cards' guidebook, which a builder must own. Only `[[input]]` differs:
+
+```toml
+[[input]]
+name = "book"
+kind = "supplied"
+
+[[input.accepted]]
+sha256 = "4444444444444444444444444444444444444444444444444444444444444444"
+size = 1048576
+format = "mobi"
+label = "first ebook release"
+
+[[input.accepted]]
+sha256 = "5555555555555555555555555555555555555555555555555555555555555555"
+size = 1050112
+format = "mobi"
+label = "corrected ebook"
+
+[input.extract]
+step = "mobi6-html/1"
+normalize = ["nfc", "lf", "rstrip", "squeeze-blank", "trim"]
+
+[input.canonical]
+sha256 = "2222222222222222222222222222222222222222222222222222222222222222"
+lines = 120
+```
+
+**A deck from fetched scans.** Pixie Harris's CC0 deck:
+
+```toml
+format = 1
+
+[recipe]
+identifier = "org.example/recipe/example-tarot"
+release = 2
+summary = "Builds the Example Tarot .tarotdeck package."
+
+[output]
+kind = "deck"
+identifier = "org.example/deck/example-tarot"
+version = "1.0.0"
+
+[requires]
+lxx = ">=0"
+
+[[input]]
+name = "scans"
+kind = "fetched"
+url = [
+    "https://example.org/example-tarot/scans.zip",
+    "https://archive.example.org/example-tarot/scans.zip",
+]
+sha256 = "6666666666666666666666666666666666666666666666666666666666666666"
+size = 52428800
+binding = "lxx-pixels/1"
+cards = "cards.toml"
+
+[build]
+step = "deckle/1"
+card_height_mm = 120.0
+corner_radius_mm = 3
+deck = "deck.toml"
+files = ["ATTRIBUTION.md"]
+
+[expect]
+cards = 2
+backs = 1
+sha256 = "7777777777777777777777777777777777777777777777777777777777777777"
+```
