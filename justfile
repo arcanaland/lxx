@@ -6,6 +6,11 @@ check: lint test
 test:
     uv run --frozen pytest -q
 
+# Rewrite Python and Markdown in place
+fmt:
+    uv run --frozen ruff format
+    uv run --frozen rumdl fmt .
+
 lint:
     uv run --frozen ruff check
     uv run --frozen ruff format --check

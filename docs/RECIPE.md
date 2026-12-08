@@ -117,43 +117,44 @@ example-tarot-meanings/
 └── drops.toml        # [build].drops
 ```
 
-A recipe directory MUST NOT contain a symbolic link, at any depth. Every entry under it is a regular file or a directory.
+A recipe directory MUST NOT contain a symbolic link. Every entry under it is a regular file or a directory.
 
-A path with a component that starts with `.` (such as `.git/` or `.editorconfig`) is outside the recipe. Builders, linters and the package rule ([§10](#10-the-recipe-package)) ignore it, and an include MUST NOT name it.
+A path with a component that starts with `.` (such as `.git/` or `.editorconfig`) is outside the recipe. Builders, linters and the package rule ([§10](#10-the-recipe-package)) ignore it and an include MUST NOT name it.
 
 ### 2.2 File Format and Encoding
 
-`arcana-build.toml` and every included `.toml` file MUST be valid TOML 1.0.0 encoded as UTF-8.
+The `arcana-build.toml` manifest and every included `.toml` file MUST be valid TOML 1.0.0 encoded as UTF-8.
 
 Every table this document defines is closed. A builder MUST refuse a key it doesn't define, except in `[build.meta]` ([§5.1](#51-esoterica1)) and `[expect]` ([§6](#6-expectations)), which are open by design.
 
 Values have the TOML type given for them. A builder MUST NOT coerce between types: the string `"1"` is not the integer `1`. An integer is accepted where a float is given.
 
-A **sha256** value is 64 lowercase hexadecimal characters. A **size** is a non-negative integer count of bytes.
+A sha256 value is 64 lowercase hexadecimal characters. A size is a non-negative integer count of bytes.
 
 ### 2.3 Included Paths
 
-Every key that names a file in the recipe (`[[input]].path`, `[[input]].cards`, `[build].spans`, `[build].drops`, `[build].deck`, `[build].files`) takes an **included path**, which:
+Every key that names a file in the recipe (e.g., `[[input]].path`, `[build].files`) takes an *included path*, which:
 
 - MUST be relative and use `/` as its separator. It MUST NOT start with `/` or contain `\`.
-- MUST NOT contain a `..` component, or any component that starts with `.`.
-- MUST name an existing regular file inside the recipe directory, and MUST NOT pass through a symbolic link.
+- MUST NOT contain a `..` component or any component that starts with `.`.
+- MUST name an existing regular file inside the recipe directory and MUST NOT pass through a symbolic link.
 
 ### 2.4 What a Recipe Holds
 
 A recipe MUST NOT contain the text of the work it builds, its images, or either of them encoded in any form. Every file in the recipe directory MUST be UTF-8 text.
 
-> Note: a linter can only approximate this rule. [§12](#12-linting-informative) lists the checks lxx runs. A recipe built only from `fetched` open works may still quote short names and titles from them in its included files, such as a deck's card names.
+> [[NOTE]]
+> A linter can only approximate this rule. [§12](#12-linting-informative) lists the checks lxx runs. A recipe built only from `fetched` open works may still quote short names and titles from them in its included files, such as a deck's card names.
 
 ## 3. The Header
 
-The header is common to every recipe, whatever it builds.
+The header is common to every recipe.
 
 ### 3.1 `format`
 
 `format` is a REQUIRED top-level integer. This document defines format `1`.
 
-A builder MUST read `format` before validating any other key, and MUST refuse a recipe whose `format` is missing, isn't an integer, or isn't one it supports. The refusal names the value it found and the formats the builder supports.
+A builder MUST read `format` before validating any other key, and MUST refuse a recipe whose `format` is missing, isn't an integer or isn't supported.
 
 ### 3.2 `[recipe]`
 
@@ -161,9 +162,9 @@ The recipe's own identity. REQUIRED.
 
 | Key          | Type        | Required | Meaning                                                                                                                                             |
 | ------------ | ----------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `identifier` | string      | yes      | `<realm>/recipe/<slug>`. The realm contains no `/` or whitespace. The slug matches `[A-Za-z0-9][A-Za-z0-9._-]*`, so it's safe to use as a file name |
-| `release`    | integer ≥ 1 | yes      | The recipe's own revision. It increases when the recipe changes but its output's version doesn't                                                    |
-| `summary`    | string      | yes      | A non-empty, one-line description                                                                                                                   |
+| `identifier` | string      | yes      | `<realm>/recipe/<slug>`. The realm contains no `/` or whitespace. |
+| `release`    | integer ≥ 1 | yes      | The recipe's own revision. It increases when the recipe changes but its output's version doesn't            |
+| `summary`    | string      | yes      | A non-empty, one-line description                                                                      |
 
 ### 3.3 `[output]`
 
@@ -179,13 +180,13 @@ The package the recipe builds. REQUIRED. A recipe builds exactly one package.
 
 | Key   | Type   | Required | Meaning                                                                                     |
 | ----- | ------ | -------- | ------------------------------------------------------------------------------------------- |
-| `lxx` | string | yes      | A PEP 440 version specifier, such as `">=0.4"`, for the lxx versions that build this recipe |
+| `lxx` | string | yes      | A PEP 440 version specifier (e.g., `">=0.4"`) for the lxx versions that build this recipe |
 
 `[requires]` is REQUIRED. Because every table is closed ([§2.2](#22-file-format-and-encoding)), `[requires].lxx` is how a recipe declares a key or term added after format 1 was first published.
 
 ## 4. Inputs
 
-`[[input]]` is an array of tables with at least one entry. Each entry is one file the build reads, identified by `kind`.
+`[[input]]` is an array of tables with at least one entry. Each entry is one file that the build reads.
 
 ### 4.1 Common Keys
 
@@ -194,7 +195,7 @@ The package the recipe builds. REQUIRED. A recipe builds exactly one package.
 | `name` | string | yes      | Matches `[a-z][a-z0-9-]*`. Unique among the recipe's inputs |
 | `kind` | string | yes      | `"fetched"`, `"supplied"` or `"vendored"`                   |
 
-An input that yields text adds `extract` and `canonical` ([§4.5](#45-text-inputs)). An input that yields card images adds `binding` and `cards` ([§4.6](#46-image-inputs)). An input MUST NOT have both pairs. It MAY have neither, for example a vendored file that a hatch reads.
+An input that yields text adds `extract` and `canonical` ([§4.5](#45-text-inputs)). An input that yields card images adds `binding` and `cards` ([§4.6](#46-image-inputs)). An input MUST NOT have both pairs. It MAY have neither, for example a vendored file that an `untrusted-build-command` escape hatch reads.
 
 A builder MUST check each input against its hash before any step reads it.
 
@@ -212,15 +213,15 @@ Because the hash names the file, a builder MAY cache fetched files by sha256 and
 
 ### 4.3 `supplied`
 
-A file the builder already holds and that the recipe can't point to.
+A file that the builder itself should provide that the recipe cannot point to.
 
 | Key                 | Type            | Required | Meaning                                                                           |
 | ------------------- | --------------- | -------- | --------------------------------------------------------------------------------- |
 | `accepted`          | array of tables | yes      | At least one file the builder may hold. Each entry has the keys below             |
 | `accepted[].sha256` | sha256          | yes      |                                                                                   |
 | `accepted[].size`   | size            | yes      |                                                                                   |
-| `accepted[].format` | string          | yes      | The file's format, such as `"mobi"`. Non-empty. Informative                       |
-| `accepted[].label`  | string          | yes      | Which edition or release this is, so a builder can tell what they hold. Non-empty |
+| `accepted[].format` | string          | yes      | The file's format. Non-empty. Informative                       |
+| `accepted[].label`  | string          | yes      | Which edition or release this is. Non-empty |
 
 **A `supplied` input has no `url`.** If a legitimate URL existed, the input would be `fetched`. A builder MUST refuse a `url` key on a supplied input with a message that says so, not only as an unknown key.
 

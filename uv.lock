@@ -75,6 +75,19 @@ wheels = [
 ]
 
 [[package]]
+name = "lefthook"
+version = "2.3.2"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/0d/1b/2a03697032c34eaed11f30f57b274f1ecf25e7e22adcac28795b2ce114bd/lefthook-2.3.2-py3-none-macosx_10_15_x86_64.whl", hash = "sha256:414e4e32f8ed6eae0cb0d8a4da36cf9f19036780566552580f698a1de0b43006", size = 5548233, upload-time = "2026-12-07T16:52:50.546Z" },
+    { url = "https://files.pythonhosted.org/packages/fb/a0/2424644aa2982be1d570002485afa2917510c94d0f60e9f75da1d28b8453/lefthook-2.3.2-py3-none-macosx_11_0_arm64.whl", hash = "sha256:facc42d51d36102b4341757c5c565e7c397afc2c8f64036929650368fb7bbc2a", size = 5062781, upload-time = "2026-12-07T16:52:52.378Z" },
+    { url = "https://files.pythonhosted.org/packages/d5/47/753551b617c5945160de1a22fb05ab901e20e5aef96e5f520a58d03e7eb8/lefthook-2.3.2-py3-none-manylinux_2_17_aarch64.musllinux_1_1_aarch64.whl", hash = "sha256:15568abb2187f41fe4433963d4c6ce34e1280f910d683cebb6d00e8d22243fd7", size = 4887030, upload-time = "2026-12-07T16:52:54.478Z" },
+    { url = "https://files.pythonhosted.org/packages/14/ef/a13db699cdb088f31bd68a253df39e0c177656cd20a1a165cf68142fb290/lefthook-2.3.2-py3-none-manylinux_2_17_x86_64.musllinux_1_1_x86_64.whl", hash = "sha256:c4c47efa91bbc6b9e8db4c467fb6cff2caafd2b49ef6916381898544f6be37ff", size = 5474688, upload-time = "2026-12-07T16:52:55.981Z" },
+    { url = "https://files.pythonhosted.org/packages/db/b9/ca248bfeabb6454fe4a35ea0c5666d07733ef57dfc9211615758c400d7ee/lefthook-2.3.2-py3-none-win_amd64.whl", hash = "sha256:3db594e7c7456a35012d081f78b597928e441a5a2af228e5b041245bea4a511b", size = 5628727, upload-time = "2026-12-07T16:52:57.82Z" },
+    { url = "https://files.pythonhosted.org/packages/18/fc/3eda03de70547d5c2c9d896d721ba73bcc7b695d1c21fbda28f8e6627a98/lefthook-2.3.2-py3-none-win_arm64.whl", hash = "sha256:4be52b23c83a8067f4990ad6ee1e3be63556a51e5e6374f1debb8160eff05186", size = 4971871, upload-time = "2026-12-07T16:52:59.474Z" },
+]
+
+[[package]]
 name = "loguru"
 version = "0.8.0"
 source = { registry = "https://pypi.org/simple" }
@@ -102,6 +115,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "jsonpatch" },
+    { name = "lefthook" },
     { name = "pytest" },
     { name = "ruff" },
     { name = "rumdl" },
@@ -121,6 +135,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "jsonpatch", specifier = ">=1.48" },
+    { name = "lefthook", specifier = "~=2.3" },
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.14" },
     { name = "rumdl", specifier = "~=0.4.0" },

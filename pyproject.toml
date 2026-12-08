@@ -34,6 +34,7 @@ esoterica-spec = { git = "https://github.com/arcanaland/esoterica", rev = "3ef54
 [dependency-groups]
 dev = [
     "jsonpatch>=1.48",
+    "lefthook~=2.3",
     "pytest>=8",
     "ruff>=0.14",
     "rumdl~=0.4.0",

@@ -2,6 +2,7 @@
 *.local.md
 .claude
 agent*/
+lefthook-local.yml
 
 # Supplied inputs and anything built from them never enter this repository
 dist/

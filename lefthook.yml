@@ -1,0 +1,11 @@
+# Install with `uv run lefthook install`. Put machine-specific hooks in
+# lefthook-local.yml, which git ignores.
+pre-commit:
+  piped: true
+  jobs:
+    - name: fmt
+      run: just fmt
+      glob: "*.{md,py}"
+      stage_fixed: true
+    - name: lint
+      run: just lint

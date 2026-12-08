@@ -9,3 +9,11 @@
 ```bash
 lxx ...
 ```
+
+## Development
+
+```bash
+uv sync
+uv run lefthook install   # format and lint on every commit
+just check                # lint and test
+```
