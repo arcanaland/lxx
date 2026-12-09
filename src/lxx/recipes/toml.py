@@ -44,7 +44,7 @@ def _include(value: str) -> str:
 
 
 Text = Annotated[str, Field(min_length=1)]
-SHA256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 Count = Annotated[int, Field(ge=0)]
 Include = Annotated[str, AfterValidator(_include)]
 

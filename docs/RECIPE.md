@@ -172,11 +172,11 @@ The recipe's own identity. REQUIRED.
 
 The package the recipe builds. REQUIRED. A recipe builds exactly one package.
 
-| Key          | Type   | Required | Meaning                                                                                           |
-| ------------ | ------ | -------- | ------------------------------------------------------------------------------------------------- |
-| `kind`       | string | yes      | `"esoterica"` or `"deck"`                                                                         |
-| `identifier` | string | yes      | The package's identifier. Non-empty                                                               |
-| `version`    | string | yes      | Dot-separated non-negative integers, such as `"1.0"` or `"1.0.0"`, compared as tuples of integers |
+| Key          | Type   | Required | Meaning                                                                                                                 |
+| ------------ | ------ | -------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `kind`       | string | yes      | `"esoterica"` or `"deck"`                                                                                               |
+| `identifier` | string | yes      | The package's identifier. Non-empty                                                                                     |
+| `version`    | string | yes      | Dot-separated non-negative integers without leading zeros, such as `"1.0"` or `"1.0.0"`, compared as tuples of integers |
 
 ### 3.4 `[requires]`
 

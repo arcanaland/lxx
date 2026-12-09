@@ -1,9 +1,9 @@
-"""[build]: the method that turns the inputs into the package, or a hatch in its place"""
+"""The [build] table in the recipe"""
 
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import Annotated, Final, Literal, Self
+from typing import Annotated, ClassVar, Final, Literal, Self
 
 from pydantic import (
     AfterValidator,
@@ -15,12 +15,14 @@ from pydantic import (
 )
 
 from lxx.recipes.inputs import Name
-from lxx.recipes.terms import TERMS, term, unknown
-from lxx.recipes.toml import SHA256, Count, Include, Key, Strict, Text, fail, tag
+from lxx.recipes.terms import Binding, Extractor, Method, Parser, terms, unknown
+from lxx.recipes.toml import Count, Include, Key, Sha256, Strict, Text, fail, tag
 
 HATCH: Final = "untrusted_build_command"
 
-# A shape that belongs to esoterica: handed on unchecked, narrowed by whoever reads it
+type OutputKind = Literal["esoterica", "deck"]
+
+# A shape that belongs to esoterica
 type Foreign = dict[str, object]
 
 
@@ -42,21 +44,20 @@ def _extract(value: object) -> str:
 
 
 Extract = Annotated[
-    Annotated[str, term("extract"), Tag(tag("term"))]
-    | Annotated[ExtractHatch, Tag(tag("hatch"))],
+    Annotated[Extractor, Tag(tag("term"))] | Annotated[ExtractHatch, Tag(tag("hatch"))],
     Discriminator(_extract),
 ]
 
 
 class BuildText(Strict):
-    """One text: its input, how it's extracted, its canonical text, and its span files"""
+    """One text"""
 
     input: Name
     extract: Extract
     normalize: list[Normalization]
-    sha256: SHA256
+    sha256: Sha256
     lines: Count
-    parser: Annotated[str, term("parser")]
+    parser: Parser
     spans: Include
     coverage: Literal["full", "partial"]
     drops: Include | None = None
@@ -64,9 +65,8 @@ class BuildText(Strict):
     @model_validator(mode="after")
     def _drops_need_full_coverage(self) -> Self:
         if self.drops is not None and self.coverage == "partial":
-            raise fail(
-                'drops need coverage = "full", since nothing checks a partial text', ("drops",)
-            )
+            raise fail('drops need coverage = "full"', ("drops",))
+
         return self
 
     def includes(self) -> Iterator[tuple[Key, str]]:
@@ -76,9 +76,15 @@ class BuildText(Strict):
 
 
 class AssemblePack(Strict):
+    builds: ClassVar[OutputKind] = "esoterica"
+
     method: Literal["assemble-pack/1"]
     meta: Foreign = Field(default_factory=dict)
     text: Annotated[list[BuildText], Field(min_length=1)]
+
+    def reads(self) -> Iterator[tuple[Key, str]]:
+        for i, text in enumerate(self.text):
+            yield ("text", i, "input"), text.input
 
     def includes(self) -> Iterator[tuple[Key, str]]:
         for i, text in enumerate(self.text):
@@ -98,7 +104,7 @@ def _unique(heights: list[int]) -> list[int]:
 
 
 class Deck(Strict):
-    """[build.deck]: the manifest, the files copied with it, and the heights it's written at"""
+    """The [build.deck] table"""
 
     manifest: Include
     heights: Annotated[
@@ -113,17 +119,23 @@ class Deck(Strict):
 
 
 class ImageSet(Strict):
-    """[[build.images]]: an input's images, identified by a binding and listed in a card list"""
+    """The [[build.images]] table"""
 
     input: Name
-    binding: Annotated[str, term("binding")]
+    binding: Binding
     cards: Include
 
 
 class AssembleDeck(Strict):
+    builds: ClassVar[OutputKind] = "deck"
+
     method: Literal["assemble-deck/1"]
     deck: Deck
     images: Annotated[list[ImageSet], Field(min_length=1)]
+
+    def reads(self) -> Iterator[tuple[Key, str]]:
+        for i, images in enumerate(self.images):
+            yield ("images", i, "input"), images.input
 
     def includes(self) -> Iterator[tuple[Key, str]]:
         for key, path in self.deck.includes():
@@ -133,14 +145,17 @@ class AssembleDeck(Strict):
 
 
 # ---------------------------------------------------------------------------
-# The hatch, and the union
+# The hatch
 # ---------------------------------------------------------------------------
 
 
 class Hatch(Strict):
-    """Commands run in place of a method. A hatch has no subtables"""
+    """Commands instead of a table"""
 
     untrusted_build_command: Annotated[list[str], Field(min_length=1)]
+
+    def reads(self) -> Iterator[tuple[Key, str]]:
+        yield from ()
 
     def includes(self) -> Iterator[tuple[Key, str]]:
         yield from ()
@@ -150,21 +165,24 @@ def _one_of(value: object) -> object:
     # Settles the tag before the union sees it, so each refusal has its own message
     if not isinstance(value, dict):
         return value
+
     if ("method" in value) == (HATCH in value):
         raise fail(f"[build] has exactly one of method or {HATCH}")
-    if "method" in value and value["method"] not in TERMS["method"]:
-        raise fail(unknown("method"), ("method",))
+
+    if "method" in value and value["method"] not in terms(Method):
+        raise fail(unknown(Method), ("method",))
+
     return value
 
 
 def _method(value: object) -> str | None:
     if isinstance(value, Hatch) or (isinstance(value, dict) and HATCH in value):
         return tag("hatch")
+
     method = value.get("method") if isinstance(value, dict) else getattr(value, "method", None)
+
     return tag(method) if isinstance(method, str) else None
 
-
-type Method = AssemblePack | AssembleDeck | Hatch
 
 Build = Annotated[
     Annotated[

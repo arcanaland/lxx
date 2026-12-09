@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Final, Literal
+from collections.abc import Iterator
+from typing import Annotated, Literal, get_args, override
 
 from pydantic import AfterValidator, BeforeValidator, Discriminator, Field, Tag, model_validator
 
-from lxx.recipes.toml import SHA256, Count, Include, Strict, Text, fail, tag
+from lxx.recipes.toml import Count, Include, Key, Sha256, Strict, Text, fail, tag
 
 
 def _https(value: str) -> str:
@@ -22,20 +23,23 @@ Https = Annotated[str, AfterValidator(_https)]
 class InputBase(Strict):
     name: Name
 
+    def includes(self) -> Iterator[tuple[Key, str]]:
+        yield from ()
+
 
 class Fetched(InputBase):
     """A file the builder downloads, checked by its hash"""
 
     kind: Literal["fetched"]
     url: Annotated[list[Https], Field(min_length=1)]
-    sha256: SHA256
+    sha256: Sha256
     size: Count
 
 
 class Accepted(Strict):
     """A file known to hold a build-local input"""
 
-    sha256: SHA256
+    sha256: Sha256
     size: Count
     format: Text
     label: Text | None = None
@@ -63,17 +67,21 @@ class Vendored(InputBase):
 
     kind: Literal["vendored"]
     path: Include
-    sha256: SHA256
+    sha256: Sha256
+
+    @override
+    def includes(self) -> Iterator[tuple[Key, str]]:
+        yield ("path",), self.path
 
 
 type Kind = Literal["fetched", "build-local", "vendored"]
-KINDS: Final[tuple[Kind, ...]] = ("fetched", "build-local", "vendored")
 
 
 def _known_kind(value: object) -> object:
     # Settles the tag before the union sees it, so the refusal names the key
-    if isinstance(value, dict) and value.get("kind") not in KINDS:
-        raise fail(f"an input's kind is one of {', '.join(KINDS)}", ("kind",))
+    kinds = tuple(str(kind) for kind in get_args(Kind.__value__))
+    if isinstance(value, dict) and value.get("kind") not in kinds:
+        raise fail(f"an input's kind is one of {', '.join(kinds)}", ("kind",))
     return value
 
 

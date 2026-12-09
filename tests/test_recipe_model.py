@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import datetime
+
 import pytest
 from recipes import PatchOp, RecipeFixture, put, remove
 
+from lxx.recipes import cards
 from lxx.recipes.build import AssemblePack, ExtractHatch, Hatch
-from lxx.recipes.cards import BINDINGS
-from lxx.recipes.manifest import Recipe, parse
-from lxx.recipes.terms import TERMS
+from lxx.recipes.load import parse
+from lxx.recipes.manifest import Recipe
+from lxx.recipes.terms import Binding, terms
 from lxx.recipes.toml import Finding, RecipeError, keypath
 
 
@@ -50,6 +53,9 @@ def test_examples_have_what_they_say() -> None:
         (put("/format", "1"), "format is a string but expected an integer"),
         (put("/format", True), "format is a boolean but expected an integer"),
         (put("/format", 1.0), "format is a float but expected an integer"),
+        (put("/format", [1]), "format is a table, an array or a date but expected an integer"),
+        (put("/format", {"v": 1}), "a table, an array or a date"),
+        (put("/format", datetime.date(1979, 5, 27)), "a table, an array or a date"),
     ],
 )
 def test_format(patch: PatchOp, msgs: str) -> None:
@@ -90,12 +96,34 @@ def test_unknown_key(example: RecipeFixture, pointer: str, key: str) -> None:
         put("/output/kind", "spread"),
         put("/output/version", "1.0-3"),
         put("/output/version", "v1"),
+        put("/output/version", "1.01"),
+        put("/output/version", "01.0"),
+        put("/output/version", "1..0"),
+        put("/output/version", "1.0."),
         put("/requires/lxx", "newest"),
         remove("/requires"),
     ],
 )
 def test_rejected_values(patch: PatchOp) -> None:
     assert problems(RecipeFixture.EXAMPLE_TAROT_MEANINGS, patch)
+
+
+@pytest.mark.parametrize(
+    ("version", "parts"),
+    [("0", (0,)), ("1.0", (1, 0)), ("1.0.0", (1, 0, 0)), ("10.20.300", (10, 20, 300))],
+)
+def test_a_version_is_ordered_as_a_tuple(version: str, parts: tuple[int, ...]) -> None:
+    output = parse(RecipeFixture.EXAMPLE_TAROT.data(put("/output/version", version))).output
+    assert output.version == version
+    assert output.parts == parts
+
+
+def test_versions_that_pep_440_calls_equal_are_distinct() -> None:
+    short, long = (
+        parse(RecipeFixture.EXAMPLE_TAROT.data(put("/output/version", v))).output
+        for v in ("1.0", "1.0.0")
+    )
+    assert short.parts < long.parts
 
 
 def test_messages_never_quote_the_value() -> None:
@@ -242,7 +270,9 @@ def test_an_unknown_term(example: RecipeFixture, pointer: str, key: str, known: 
 
 
 def test_bindings_are_the_card_lists() -> None:
-    assert set(TERMS["binding"]) == set(BINDINGS)
+    entry: dict[str, object] = {"back": [{"design": "classic", "pixels": HASH}]}
+    for binding in terms(Binding):
+        assert cards.parse(entry, binding).entries()
 
 
 # --- [build] -------------------------------------------------------------------
@@ -272,8 +302,26 @@ def test_a_method_builds_its_own_kind() -> None:
     finding = only(DECK, put("/output/kind", "esoterica"))
     assert finding.key == "build.method"
     assert finding.message == 'assemble-deck/1 builds [output].kind = "deck"'
-    finding = only(PACK, put("/output/kind", "deck"))
-    assert finding.message == 'assemble-pack/1 builds [output].kind = "esoterica"'
+    method, counts = problems(PACK, put("/output/kind", "deck"))
+    assert method.message == 'assemble-pack/1 builds [output].kind = "esoterica"'
+    assert (counts.key, counts.message) == (
+        'expect."passages.*"',
+        "a deck's counts are cards and backs",
+    )
+
+
+def test_every_rule_reports_at_once() -> None:
+    found = problems(
+        LOCAL_DECK,
+        put("/input/-", {**VENDORED, "name": "scans"}),
+        put("/input/0/accepted", [{"sha256": HASH, "size": 1, "format": "png"}]),
+        put("/expect/groups", 1),
+    )
+    assert [f.key for f in found] == [
+        "input[1].name",
+        "input[0].accepted",
+        "expect.groups",
+    ]
 
 
 @pytest.mark.parametrize(
