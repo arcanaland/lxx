@@ -7,7 +7,9 @@ dependencies = [
     "esoterica-corpus",
     "esoterica-spec",
     "mobi==0.4.1",
+    "numpy==2.5.5",
     "packaging>=24",
+    "pillow==13.0.0",
     "pydantic>=2",
 ]
 
