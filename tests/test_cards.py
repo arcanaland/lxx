@@ -6,7 +6,8 @@ import tomllib
 
 import pytest
 
-from lxx.decks.cards import CardList, ExactBack, ExactCard, check_drops, is_card_ref, parse
+from lxx.arcana import is_card_ref
+from lxx.recipes.cards import CardList, ExactBack, ExactCard, check_drops, parse
 from lxx.recipes.model import Finding, RecipeError
 
 A = "a" * 64

@@ -9,9 +9,12 @@ import pytest
 from images import drawn, opaque, png
 from PIL import Image, ImageDraw
 
-from lxx.decks.cards import Box, ExactCard
-from lxx.decks.pixels import RGBA, decode, pixel_hash
-from lxx.decks.transforms import TransformError, apply, crop, mask, rotate
+from lxx.decks.cut import TransformError, apply
+from lxx.images.bindings import pixel_hash
+from lxx.images.decode import RGBA, decode
+from lxx.images.geometry import Box
+from lxx.images.transforms import crop, mask, rotate
+from lxx.recipes.cards import ExactBack, ExactCard
 
 RED = [255, 0, 0, 255]
 PIXELS = "a" * 64
@@ -90,7 +93,7 @@ def test_crop_stays_inside(box: Box) -> None:
 
 def test_rotate_then_crop() -> None:
     # The crop is in the rotated image's coordinates
-    out = apply(marked(3, 2), card(rotate=90, crop=[1, 0, 2, 1]), "card major_arcana.00")
+    out = apply(marked(3, 2), card(rotate=90, crop=[1, 0, 2, 1]))
     assert out.tolist() == [[RED]]
 
 
@@ -102,7 +105,7 @@ def test_a_mask_past_the_frame_keeps_the_card_and_drops_the_field() -> None:
     picture = Image.new("RGBA", (40, 60), (10, 10, 10, 255))
     ImageDraw.Draw(picture).rounded_rectangle((5, 10, 34, 69), radius=6, fill="white")
     rgba = decode(png(np.asarray(picture)))
-    out = apply(rgba, card(corner_radius=6, mask=[5, 10, 35, 70]), "card major_arcana.00")
+    out = apply(rgba, card(corner_radius=6, mask=[5, 10, 35, 70]))
 
     alpha = out[..., 3]
     assert alpha[:10].max() == 0  # the field above the card
@@ -117,20 +120,20 @@ def test_a_mask_past_the_frame_keeps_the_card_and_drops_the_field() -> None:
 def test_a_mask_equal_to_the_bounds_is_the_same_as_none() -> None:
     rgba = opaque(30, 40)
     assert np.array_equal(
-        apply(rgba, card(corner_radius=5), "card major_arcana.00"),
-        apply(rgba, card(corner_radius=5, mask=[0, 0, 30, 40]), "card major_arcana.00"),
+        apply(rgba, card(corner_radius=5)),
+        apply(rgba, card(corner_radius=5, mask=[0, 0, 30, 40])),
     )
     cropped = card(crop=[3, 4, 27, 36], corner_radius=5)
     masked = card(crop=[3, 4, 27, 36], corner_radius=5, mask=[3, 4, 27, 36])
     assert np.array_equal(
-        apply(rgba, cropped, "card major_arcana.00"),
-        apply(rgba, masked, "card major_arcana.00"),
+        apply(rgba, cropped),
+        apply(rgba, masked),
     )
 
 
 def test_a_source_without_alpha_is_masked() -> None:
     rgb = Image.fromarray(np.ascontiguousarray(opaque(20, 20)[..., :3]), "RGB")
-    out = apply(decode(png(np.asarray(rgb.convert("RGBA")))), card(corner_radius=4), "x")
+    out = apply(decode(png(np.asarray(rgb.convert("RGBA")))), card(corner_radius=4))
     assert out[0, 0, 3] == 0 and out[10, 10, 3] == 255
     assert 0 < out[0, 2, 3] < 255
 
@@ -171,7 +174,7 @@ def test_the_mask_is_pinned() -> None:
     rgba = np.stack([xs * 4, ys * 5, (xs + ys) % 256, np.full_like(xs, 255)], axis=-1)
     rgba = np.ascontiguousarray(rgba.astype(np.uint8))
     transforms = card(crop=[2, 3, 62, 45], mask=[-5, 0, 60, 50], corner_radius=7.5)
-    out = apply(rgba, transforms, "card major_arcana.00")
+    out = apply(rgba, transforms)
     assert out.shape == (42, 60, 4)
     assert np.array_equal(out, reference(rgba[3:45, 2:62], (-5, 0, 60, 50), 7.5, (2, 3)))
     assert pixel_hash(out) == "1ef1cb4dce1d78ae14a796814a418d530f054ac392e1e7b541cc397bd3299bb1"
@@ -191,5 +194,6 @@ def test_the_mask_is_pinned() -> None:
 )
 def test_transforms_that_dont_fit_the_image(transforms: dict[str, object], key: str) -> None:
     with pytest.raises(TransformError) as exc:
-        apply(opaque(20, 10), card(**transforms), "back classic")
+        back = {"design": "classic", "pixels": PIXELS, **transforms}
+        apply(opaque(20, 10), ExactBack.model_validate(back))
     assert str(exc.value).startswith(f"back classic: {key}: ")

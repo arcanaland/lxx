@@ -1,4 +1,4 @@
-"""Cutting a card from its image: rotate, crop, then the corner mask (docs/RECIPE.md §5.2)
+"""Rotate, crop and the corner mask (docs/RECIPE.md §5.2)
 
 Every function takes and returns 8-bit RGBA as an (h, w, 4) uint8 array. Nothing is resampled.
 
@@ -16,15 +16,11 @@ from typing import Final
 import numpy as np
 import numpy.typing as npt
 
-from lxx.decks.cards import Box, Transforms
-from lxx.decks.pixels import RGBA
+from lxx.images.decode import RGBA
+from lxx.images.geometry import Box
 
 # Rows computed at once by the mask, which bounds its float64 temporaries
 _BAND: Final = 256
-
-
-class TransformError(Exception):
-    """An entry's transforms don't fit its image. The message names the entry, not a file."""
 
 
 def rotate(rgba: RGBA, degrees: int) -> RGBA:
@@ -85,23 +81,3 @@ def _levels(
     d = np.subtract(np.subtract(radius, outside), inside)
     k = np.minimum(np.maximum(np.add(0.5, d), 0.0), 1.0)
     return np.floor(np.add(np.multiply(255.0, k), 0.5)).astype(np.uint32)
-
-
-def apply(rgba: RGBA, card: Transforms, label: str) -> RGBA:
-    """An entry's transforms, with its defaults already applied, in order
-
-    `label` names the entry, such as `card major_arcana.00`, in errors, in place of the file.
-    """
-    out = rgba if card.rotate is None else rotate(rgba, card.rotate)
-    size = (out.shape[1], out.shape[0])
-    problems = card.problems(size)
-    if problems:
-        key, message = problems[0]
-        raise TransformError(f"{label}: {key}: {message}")
-    if card.crop is not None:
-        out = crop(out, card.crop)
-    if card.corner_radius is not None:
-        bounds = card.bounds(size) or (0, 0, *size)
-        origin = (card.crop[0], card.crop[1]) if card.crop is not None else (0, 0)
-        out = mask(out, bounds, card.corner_radius, origin)
-    return out

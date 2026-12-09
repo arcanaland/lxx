@@ -11,7 +11,8 @@ import pytest
 from images import drawn, encode, image, opaque, png, png16_rgb
 from PIL import Image, ImageCms, PngImagePlugin
 
-from lxx.decks.pixels import PixelError, decode, is_image, pixel_hash
+from lxx.images.bindings import pixel_hash
+from lxx.images.decode import DecodeError, decode, is_image
 
 
 def test_the_definition_is_pinned() -> None:
@@ -115,19 +116,19 @@ def test_sixteen_bit_rgb_png_fails() -> None:
     data = png16_rgb(3, 2)
     # Pillow alone wouldn't notice: it reads this as plain 8-bit RGB
     assert Image.open(io.BytesIO(data)).mode == "RGB"
-    with pytest.raises(PixelError, match="16-bit"):
+    with pytest.raises(DecodeError, match="16-bit"):
         decode(data)
 
 
 def test_sixteen_bit_grayscale_png_fails() -> None:
     wide = Image.fromarray(np.arange(12, dtype=np.uint16).reshape(3, 4) * 5000)
-    with pytest.raises(PixelError, match="16-bit"):
+    with pytest.raises(DecodeError, match="16-bit"):
         decode(encode(wide, "PNG"))
 
 
 def test_sixteen_bit_tiff_fails() -> None:
     wide = Image.fromarray(np.arange(12, dtype=np.uint16).reshape(3, 4) * 5000)
-    with pytest.raises(PixelError, match="16-bit"):
+    with pytest.raises(DecodeError, match="16-bit"):
         decode(encode(wide, "TIFF"))
 
 
@@ -135,18 +136,18 @@ def test_sixteen_bit_tiff_fails() -> None:
 def test_multi_frame_fails(fmt: str) -> None:
     first, second = image(drawn(seed=1)), image(drawn(seed=2))
     data = encode(first, fmt, save_all=True, append_images=[second])
-    with pytest.raises(PixelError, match="multi-frame"):
+    with pytest.raises(DecodeError, match="multi-frame"):
         decode(data)
 
 
 def test_not_an_image_fails_without_saying_much() -> None:
-    with pytest.raises(PixelError, match="not a PNG"):
+    with pytest.raises(DecodeError, match="not a PNG"):
         decode(b"just some text")
 
 
 def test_a_truncated_image_fails() -> None:
     data = png(drawn(32, 32))
-    with pytest.raises(PixelError):
+    with pytest.raises(DecodeError):
         decode(data[: len(data) // 2])
 
 

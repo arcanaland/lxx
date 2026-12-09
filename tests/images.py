@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from lxx.decks.pixels import RGBA
+from lxx.images.decode import RGBA
 
 
 def drawn(width: int = 5, height: int = 4, seed: int = 0) -> RGBA:

@@ -1,4 +1,4 @@
-"""Build-local inputs: the input directory, its index, and finding cards (docs/RECIPE.md §4.3)
+"""Build-local inputs: the input directory and its index (docs/RECIPE.md §4.3)
 
 The builder keeps its own files under `$LXX_INPUT_DIR`, in nested directories. lxx indexes
 them in a cache it never commits: for every regular file its sha256 and base name, and for
@@ -7,8 +7,8 @@ twice.
 
 Archives are ordinary files and are never opened, and symlinks are never followed.
 
-**No file path leaves this module.** Finding a card returns its pixels, and errors name card
-paths and pixel hashes. Paths appear only in debug logging, which is off by default.
+**No file path leaves this package.** A lookup returns pixels, and errors name no file. Paths
+appear only in debug logging, which is off by default.
 """
 
 from __future__ import annotations
@@ -19,13 +19,13 @@ import os
 import sqlite3
 import stat
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
 from typing import Final, Self
 
-from lxx.decks.cards import CardList, ExactEntry
-from lxx.decks.pixels import RGBA, PixelError, decode, is_image, pixel_hash
+from lxx.images.bindings import pixel_hash
+from lxx.images.decode import RGBA, DecodeError, decode, is_image
 
 log = logging.getLogger(__name__)
 
@@ -51,10 +51,6 @@ CREATE INDEX files_sha256 ON files (sha256);
 
 class InputError(Exception):
     """A build-local input that can't be found or read. The message names no file."""
-
-
-class CardNotFound(InputError):
-    pass
 
 
 def root(env: Mapping[str, str] | None = None) -> Path:
@@ -99,13 +95,6 @@ class Scan:
     decoded: int = 0
     dropped: int = 0
     unreadable: int = 0
-
-
-@dataclass(frozen=True, slots=True)
-class Found:
-    entry: ExactEntry
-    """The card or back, with its card list's defaults applied"""
-    rgba: RGBA = field(repr=False)
 
 
 class Index:
@@ -199,7 +188,7 @@ class Index:
             scan.decoded += 1
             try:
                 pixels = pixel_hash(decode(data))
-            except PixelError as exc:
+            except DecodeError as exc:
                 failure = str(exc)
                 log.debug("can't decode %s: %s", path, failure)
         with self._db:
@@ -226,17 +215,30 @@ class Index:
         )
         return {name for (name,) in rows}
 
-    def _with_pixels(self, pixels: str, directory: Path) -> list[Path]:
-        low, high = _under(directory)
+    def lookup(self, pixels: str, directory: Path) -> RGBA | None:
+        """An indexed image under `directory` whose lxx-pixels/1 hash is `pixels`, decoded
+
+        Each candidate is decoded and hashed again. One that has changed, gone or become a link
+        since it was indexed is evicted. None means no indexed file has those pixels now: a
+        caller that expects one should refresh and look again.
+        """
+        low, high = _under(_resolve(directory))
         rows = self._db.execute(
             "SELECT path FROM files WHERE pixels = ? AND path >= ? AND path < ? ORDER BY path",
             (pixels, low, high),
         )
-        return [Path(path) for (path,) in rows]
-
-    def _evict(self, path: Path) -> None:
-        with self._db:
-            self._db.execute("DELETE FROM files WHERE path = ?", (str(path),))
+        for path in [Path(path) for (path,) in rows]:
+            try:
+                # A file replaced by a link since it was indexed is stale: links aren't followed
+                rgba = None if path.is_symlink() else decode(path)
+            except OSError, DecodeError:
+                rgba = None
+            if rgba is not None and pixel_hash(rgba) == pixels:
+                return rgba
+            log.debug("evicting stale row %s", path)
+            with self._db:
+                self._db.execute("DELETE FROM files WHERE path = ?", (str(path),))
+        return None
 
 
 def _walk(directory: Path, scan: Scan) -> Iterator[Path]:
@@ -258,52 +260,3 @@ def _walk(directory: Path, scan: Scan) -> Iterator[Path]:
             yield from _walk(Path(entry.path), scan)
         elif stat.S_ISREG(mode):
             yield Path(entry.path)
-
-
-# ---------------------------------------------------------------------------
-# Finding cards
-# ---------------------------------------------------------------------------
-
-
-def find_cards(cards: CardList, directory: Path, index: Index | None = None) -> list[Found]:
-    """Each entry's pixels, found under `directory` by its hash, in the card list's order
-
-    An entry is looked up in the index, and its file decoded and hashed again. A stale index row
-    is evicted. If any entry isn't found, the directory is rescanned, once, and looked up again.
-    """
-    if index is None:
-        with Index.open() as opened:
-            return find_cards(cards, directory, opened)
-    directory = _resolve(directory)
-    resolved = cards.entries()
-    found: dict[int, RGBA] = {}
-    for rescanned in (False, True):
-        for i, entry in enumerate(resolved):
-            if i not in found and (rgba := _find(index, entry.pixels, directory)) is not None:
-                found[i] = rgba
-        if len(found) == len(resolved) or rescanned:
-            break
-        index.refresh(directory)
-    missing = [entry for i, entry in enumerate(resolved) if i not in found]
-    if missing:
-        raise CardNotFound(
-            "\n".join(
-                f"{entry.label}: no image in the input directory has pixels {entry.pixels}"
-                for entry in missing
-            )
-        )
-    return [Found(entry, found[i]) for i, entry in enumerate(resolved)]
-
-
-def _find(index: Index, pixels: str, directory: Path) -> RGBA | None:
-    for path in index._with_pixels(pixels, directory):
-        try:
-            # A file replaced by a link since it was indexed is stale: links aren't followed
-            rgba = None if path.is_symlink() else decode(path)
-        except OSError, PixelError:
-            rgba = None
-        if rgba is not None and pixel_hash(rgba) == pixels:
-            return rgba
-        log.debug("evicting stale entry %s", path)
-        index._evict(path)
-    return None

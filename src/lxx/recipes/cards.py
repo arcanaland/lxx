@@ -5,44 +5,24 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 from typing import Annotated, ClassVar, Final, Literal, Self, override
 
-import arcana_tarot as arcana
 from pydantic import AfterValidator, BeforeValidator, Field, ValidationError, model_validator
 
+from lxx import arcana
+from lxx.images.geometry import Box, overlap, shorter_side
 from lxx.recipes.model import Finding, RecipeError, Strict, Text, fail, findings
 
 FILE: Final = "cards.toml"
 
 
-def _custom_name(name: str) -> bool:
-    if not arcana.is_valid_identifier(name):
-        return False
-
-    return not name[0].isdigit()
-
-
-def is_card_ref(ref: str) -> bool:
-    """A card reference: a canonical ID, then an optional `:variant`"""
-    canonical, colon, variant = ref.partition(":")
-    if colon and not _custom_name(variant):
-        return False
-
-    try:
-        arcana.card_id.parse(canonical)
-    except arcana.deck_error:
-        return False
-
-    return True
-
-
 def _card_ref(value: str) -> str:
     # libarcana's own message quotes the value, and a finding never does
-    if not is_card_ref(value):
+    if not arcana.is_card_ref(value):
         raise fail("not a card reference, such as major_arcana.00 or major_arcana.06:two_women")
     return value
 
 
 def _design_key(value: str) -> str:
-    if not _custom_name(value):
+    if not arcana.is_custom_name(value):
         raise fail("not a design key: a custom name such as classic")
     return value
 
@@ -50,9 +30,6 @@ def _design_key(value: str) -> str:
 # ---------------------------------------------------------------------------
 # Values
 # ---------------------------------------------------------------------------
-
-type Box = tuple[int, int, int, int]
-"""`[x0, y0, x1, y1]` in pixel edges of the rotated source image"""
 
 
 def _tuple(value: object) -> object:
@@ -89,10 +66,6 @@ Mask = Annotated[Box, BeforeValidator(_tuple), AfterValidator(_box)]
 Radius = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 
 
-def overlap(a: Box, b: Box) -> bool:
-    return max(a[0], b[0]) < min(a[2], b[2]) and max(a[1], b[1]) < min(a[3], b[3])
-
-
 # ---------------------------------------------------------------------------
 # The card list
 # ---------------------------------------------------------------------------
@@ -112,38 +85,28 @@ class Transforms(Strict):
     corner_radius: Radius | None = None
     mask: Mask | None = None
 
-    def bounds(self, size: tuple[int, int] | None = None) -> Box | None:
-        """The corner mask's bounds: `mask`, else the crop, else the whole (rotated) image"""
+    @property
+    def bounds(self) -> Box | None:
+        """The corner mask's bounds: `mask`, else the crop. None means the whole image."""
         if self.mask is not None:
             return self.mask
-        if self.crop is not None:
-            return self.crop
-        if size is not None:
-            return (0, 0, *size)
-        return None
+        return self.crop
 
-    def problems(self, size: tuple[int, int] | None = None) -> list[tuple[str, str]]:
-        """What breaks the rules once defaults are applied, as `(key, message)` pairs
+    def problems(self) -> list[tuple[str, str]]:
+        """What breaks the rules that need no image, as `(key, message)` pairs
 
-        `size` is the rotated image's `(width, height)`. Without it, the rules that need the
-        image are skipped.
+        These hold once defaults are applied. The rules that need the image are checked when
+        it's cut (`lxx.decks.cut`).
         """
         out = []
-        if self.mask is not None and self.corner_radius is None:
+        mask, crop, radius, bounds = self.mask, self.crop, self.corner_radius, self.bounds
+        if mask is not None and radius is None:
             out.append(("mask", "a mask needs a corner_radius"))
-        if size is not None and self.crop is not None:
-            width, height = size
-            if self.crop[2] > width or self.crop[3] > height:
-                out.append(("crop", "the crop runs past the rotated image"))
-        frame = self.crop if self.crop is not None else (0, 0, *size) if size else None
-        if self.mask is not None and frame is not None and not overlap(self.mask, frame):
+        if mask is not None and crop is not None and not overlap(mask, crop):
             out.append(("mask", "the mask doesn't overlap the crop"))
-        bounds = self.bounds(size)
-        if self.corner_radius is not None and bounds is not None:
-            shorter = min(bounds[2] - bounds[0], bounds[3] - bounds[1])
-            if self.corner_radius > shorter / 2:
-                message = "corner_radius is more than half the mask's shorter side"
-                out.append(("corner_radius", message))
+        if radius is not None and bounds is not None and radius > shorter_side(bounds) / 2:
+            message = "corner_radius is more than half the mask's shorter side"
+            out.append(("corner_radius", message))
         return out
 
 
@@ -187,9 +150,7 @@ class CardEntry(Entry):
     @property
     @override
     def asset_path(self) -> str:
-        canonical, colon, variant = self.ref.partition(":")
-        stem = canonical.replace(".", "/")
-        return f"{stem}.{variant}" if colon else stem
+        return arcana.card_asset_path(self.ref)
 
 
 class BackEntry(Entry):
@@ -205,7 +166,7 @@ class BackEntry(Entry):
     @property
     @override
     def asset_path(self) -> str:
-        return f"card_backs/{self.design}"
+        return arcana.back_asset_path(self.design)
 
 
 # What depends on the binding: the key an artwork is found by

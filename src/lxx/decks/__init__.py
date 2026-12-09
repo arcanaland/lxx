@@ -1,1 +1,1 @@
-"""Deck building: card images, card lists and the transforms between them"""
+"""Building a deck: finding a card list's entries and cutting them from their images"""

@@ -15,10 +15,10 @@ dependencies = [
 ]
 
 [project.entry-points."esoterica.extractors"]
-mobi6-html = "lxx.extractors:Mobi6Html"
+mobi6-html = "lxx.esoterica.extractors:Mobi6Html"
 
 [project.entry-points."esoterica.sources"]
-spans = "lxx.spans:SpanParser"
+spans = "lxx.esoterica.spans:SpanParser"
 
 [build-system]
 requires = ["hatchling"]

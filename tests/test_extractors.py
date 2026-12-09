@@ -1,6 +1,6 @@
 """HTML to text, on markup written for these tests"""
 
-from lxx.extractors import html_to_text
+from lxx.esoterica.extractors import html_to_text
 
 
 def test_blocks_break_lines_and_entities_decode() -> None:

@@ -13,17 +13,16 @@ from pathlib import Path
 import pytest
 from images import drawn, encode, image, png, write
 
-from lxx.decks.cards import CardList
-from lxx.decks.pixels import pixel_hash
-from lxx.inputs import (
-    CardNotFound,
+from lxx.decks.find import CardNotFound, find_cards
+from lxx.images.bindings import pixel_hash
+from lxx.inputs.index import (
     Index,
     InputError,
     Scan,
     default_index_path,
-    find_cards,
     root,
 )
+from lxx.recipes.cards import CardList
 
 
 @pytest.fixture
