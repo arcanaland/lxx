@@ -1,0 +1,18 @@
+[defaults]
+crop = [40, 40, 1540, 2640]
+
+[[card]]
+ref = "major_arcana.00"
+pixels = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+[[card]]
+ref = "major_arcana.01"
+pixels = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+[[back]]
+design = "classic"
+pixels = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+
+[[drop]]
+pixels = "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+reason = "the scan of the box"

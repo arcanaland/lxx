@@ -9,7 +9,7 @@ import pytest
 from lxx.arcana import is_card_ref
 from lxx.images.hashes import PixelHash
 from lxx.recipes.cards import CardList, ExactBack, ExactCard, check_drops, parse
-from lxx.recipes.model import Finding, RecipeError
+from lxx.recipes.toml import Finding, RecipeError
 
 A = PixelHash("a" * 64)
 B = PixelHash("b" * 64)

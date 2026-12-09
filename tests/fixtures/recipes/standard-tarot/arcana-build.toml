@@ -1,0 +1,36 @@
+format = 1
+
+[recipe]
+identifier = "example.standard/recipe/standard-tarot"
+release = 1
+summary = "Builds the Standard Tarot deck from a builder's own card images"
+
+[output]
+kind = "deck"
+identifier = "example.standard/deck/standard-tarot"
+version = "1.0"
+
+[requires]
+lxx = ">=0"
+
+[[input]]
+name = "scans"
+kind = "build-local"
+label = "cropped card scans"
+
+[build]
+method = "assemble-deck/1"
+
+[build.deck]
+manifest = "deck.toml"
+heights = [2400, 1200, 750]
+
+[[build.images]]
+input = "scans"
+binding = "lxx-pixels/1"
+cards = "cards.toml"
+
+[expect]
+cards = 1
+backs = 1
+sha256 = "7777777777777777777777777777777777777777777777777777777777777777"

@@ -10,7 +10,7 @@ from pydantic import AfterValidator, BeforeValidator, Field, ValidationError, mo
 from lxx import arcana
 from lxx.images.geometry import Box, overlap, shorter_side
 from lxx.images.hashes import PixelHash
-from lxx.recipes.model import Finding, RecipeError, Strict, Text, fail, findings
+from lxx.recipes.toml import Finding, RecipeError, Strict, Text, fail, findings
 
 FILE: Final = "cards.toml"
 

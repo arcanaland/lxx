@@ -1,0 +1,6 @@
+[deck]
+name = "Standard Tarot"
+identifier = "example.standard/deck/standard-tarot"
+version = "1.0"
+publisher = "Standard Playing Cards"
+schema_version = "2.0"
