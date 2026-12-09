@@ -36,6 +36,7 @@ class RecipeFixture(StrEnum):
 
     EXAMPLE_TAROT = "example-tarot"
     EXAMPLE_TAROT_MEANINGS = "example-tarot-meanings"
+    STANDARD_TAROT = "standard-tarot"
     STANDARD_TAROT_MEANINGS = "standard-tarot-meanings"
 
     @property

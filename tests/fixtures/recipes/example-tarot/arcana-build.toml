@@ -12,3 +12,31 @@ version = "1.0.0"
 
 [requires]
 lxx = ">=0"
+
+[[input]]
+name = "scans"
+kind = "fetched"
+url = [
+    "https://example.org/example-tarot/scans.zip",
+    "https://archive.example.org/example-tarot/scans.zip",
+]
+sha256 = "6666666666666666666666666666666666666666666666666666666666666666"
+size = 52428800
+
+[build]
+method = "assemble-deck/1"
+
+[build.deck]
+manifest = "deck.toml"
+files = ["ATTRIBUTION.md"]
+heights = [2400, 1200]
+
+[[build.images]]
+input = "scans"
+binding = "lxx-pixels/1"
+cards = "cards.toml"
+
+[expect]
+cards = 2
+backs = 1
+sha256 = "7777777777777777777777777777777777777777777777777777777777777777"

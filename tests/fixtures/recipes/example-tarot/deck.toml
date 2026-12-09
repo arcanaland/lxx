@@ -1,0 +1,8 @@
+[deck]
+name = "Example Tarot"
+identifier = "org.example/deck/example-tarot"
+version = "1.0.0"
+artist = "Pixie Harris"
+license = "CC0-1.0"
+license_files = ["ATTRIBUTION.md"]
+schema_version = "2.0"

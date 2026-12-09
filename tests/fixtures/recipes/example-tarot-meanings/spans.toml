@@ -1,0 +1,10 @@
+[[span]]
+lines = "1-2"
+sha256 = "0123456789abcdef"
+claim = "front matter"
+
+[[span]]
+lines = "3-10"
+sha256 = "fedcba9876543210"
+target = 'card."major_arcana.00"'
+key = "passages.text"

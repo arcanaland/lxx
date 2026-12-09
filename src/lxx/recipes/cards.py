@@ -10,7 +10,8 @@ from pydantic import AfterValidator, BeforeValidator, Field, ValidationError, mo
 from lxx import arcana
 from lxx.images.geometry import Box, overlap, shorter_side
 from lxx.images.hashes import PixelHash
-from lxx.recipes.model import Finding, RecipeError, Strict, Text, fail, findings
+from lxx.recipes.terms import Binding
+from lxx.recipes.toml import Finding, RecipeError, Strict, Text, fail, findings
 
 FILE: Final = "cards.toml"
 
@@ -194,7 +195,7 @@ type ExactEntry = ExactCard | ExactBack
 class CardList(Strict):
     """cards.toml under an exact binding such as lxx-pixels/1"""
 
-    binding: ClassVar[str] = "lxx-pixels/1"
+    binding: ClassVar[Binding] = "lxx-pixels/1"
 
     defaults: Defaults | None = None
     card: list[ExactCard] = Field(default_factory=list)
@@ -271,12 +272,12 @@ def _check_keys(entries: Sequence[ExactEntry], drops: Sequence[ExactDrop]) -> No
             )
 
 
-BINDINGS: Final[dict[str, type[CardList]]] = {CardList.binding: CardList}
+_MODELS: Final[dict[str, type[CardList]]] = {CardList.binding: CardList}
 
 
 def parse(data: dict[str, object], binding: str, file: str = FILE) -> CardList:
     """Parse a card list read from TOML"""
-    model = BINDINGS.get(binding)
+    model = _MODELS.get(binding)
     if model is None:
         raise RecipeError([Finding("error", file, "-", "unknown binding")])
 

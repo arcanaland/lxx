@@ -12,3 +12,43 @@ version = "1.0"
 
 [requires]
 lxx = ">=0"
+
+[[input]]
+name = "book"
+kind = "build-local"
+label = "Standard Tarot Meanings ebook"
+
+[[input.accepted]]
+sha256 = "4444444444444444444444444444444444444444444444444444444444444444"
+size = 1048576
+format = "mobi"
+label = "first ebook release"
+
+[[input.accepted]]
+sha256 = "5555555555555555555555555555555555555555555555555555555555555555"
+size = 1050112
+format = "mobi"
+label = "corrected ebook"
+
+[build]
+method = "assemble-pack/1"
+
+[build.meta]
+schema_version = "1.0"
+name = "Standard Tarot Meanings"
+
+[[build.text]]
+input = "book"
+extract = "mobi6-html/1"
+normalize = ["nfc", "lf", "rstrip", "squeeze-blank", "trim"]
+sha256 = "2222222222222222222222222222222222222222222222222222222222222222"
+lines = 120
+coverage = "full"
+parser = "spans/1"
+spans = "spans.toml"
+drops = "drops.toml"
+
+[expect]
+cards = 2
+"passages.*" = 2
+sha256 = "3333333333333333333333333333333333333333333333333333333333333333"

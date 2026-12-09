@@ -1,0 +1,12 @@
+[defaults]
+corner_radius = 50
+
+[[card]]
+ref = "major_arcana.00"
+pixels = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+mask = [-2, 1, 1503, 2712]
+
+[[back]]
+design = "default"
+pixels = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+mask = [-1, 0, 1502, 2710]

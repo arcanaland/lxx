@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
+import datetime
+
 import pytest
 from recipes import PatchOp, RecipeFixture, put, remove
 
-from lxx.recipes.model import (
-    Finding,
-    Recipe,
-    RecipeError,
-    keypath,
-    parse,
-)
+from lxx.recipes import cards
+from lxx.recipes.build import AssemblePack, ExtractHatch, Hatch
+from lxx.recipes.load import parse
+from lxx.recipes.manifest import Recipe
+from lxx.recipes.terms import Binding, terms
+from lxx.recipes.toml import Finding, RecipeError, keypath
 
 
 def problems(example: RecipeFixture, *patches: PatchOp) -> list[Finding]:
@@ -52,6 +53,9 @@ def test_examples_have_what_they_say() -> None:
         (put("/format", "1"), "format is a string but expected an integer"),
         (put("/format", True), "format is a boolean but expected an integer"),
         (put("/format", 1.0), "format is a float but expected an integer"),
+        (put("/format", [1]), "format is a table, an array or a date but expected an integer"),
+        (put("/format", {"v": 1}), "a table, an array or a date"),
+        (put("/format", datetime.date(1979, 5, 27)), "a table, an array or a date"),
     ],
 )
 def test_format(patch: PatchOp, msgs: str) -> None:
@@ -92,12 +96,34 @@ def test_unknown_key(example: RecipeFixture, pointer: str, key: str) -> None:
         put("/output/kind", "spread"),
         put("/output/version", "1.0-3"),
         put("/output/version", "v1"),
+        put("/output/version", "1.01"),
+        put("/output/version", "01.0"),
+        put("/output/version", "1..0"),
+        put("/output/version", "1.0."),
         put("/requires/lxx", "newest"),
         remove("/requires"),
     ],
 )
 def test_rejected_values(patch: PatchOp) -> None:
     assert problems(RecipeFixture.EXAMPLE_TAROT_MEANINGS, patch)
+
+
+@pytest.mark.parametrize(
+    ("version", "parts"),
+    [("0", (0,)), ("1.0", (1, 0)), ("1.0.0", (1, 0, 0)), ("10.20.300", (10, 20, 300))],
+)
+def test_a_version_is_ordered_as_a_tuple(version: str, parts: tuple[int, ...]) -> None:
+    output = parse(RecipeFixture.EXAMPLE_TAROT.data(put("/output/version", version))).output
+    assert output.version == version
+    assert output.parts == parts
+
+
+def test_versions_that_pep_440_calls_equal_are_distinct() -> None:
+    short, long = (
+        parse(RecipeFixture.EXAMPLE_TAROT.data(put("/output/version", v))).output
+        for v in ("1.0", "1.0.0")
+    )
+    assert short.parts < long.parts
 
 
 def test_messages_never_quote_the_value() -> None:
@@ -124,3 +150,337 @@ def test_keypath() -> None:
     assert keypath(("expect", "passages.*")) == 'expect."passages.*"'
     assert keypath(("expect", "The first words of a sentence")) == 'expect."…"'
     assert keypath(()) == "-"
+
+
+# --- [[input]] -------------------------------------------------------------------
+
+DECK = RecipeFixture.EXAMPLE_TAROT
+LOCAL_DECK = RecipeFixture.STANDARD_TAROT
+PACK = RecipeFixture.EXAMPLE_TAROT_MEANINGS
+LOCAL_PACK = RecipeFixture.STANDARD_TAROT_MEANINGS
+HASH = "e" * 64
+VENDORED = {"name": "tool", "kind": "vendored", "path": "tool.sh", "sha256": HASH}
+
+
+@pytest.mark.parametrize(
+    ("example", "pointer", "key"),
+    [
+        (DECK, "/input/0/bogus", "input[0].bogus"),
+        (LOCAL_PACK, "/input/0/accepted/0/bogus", "input[0].accepted[0].bogus"),
+        (DECK, "/build/bogus", "build.bogus"),
+        (DECK, "/build/deck/bogus", "build.deck.bogus"),
+        (DECK, "/build/images/0/bogus", "build.images[0].bogus"),
+        (PACK, "/build/text/0/bogus", "build.text[0].bogus"),
+    ],
+)
+def test_unknown_key_in_the_body(example: RecipeFixture, pointer: str, key: str) -> None:
+    finding = only(example, put(pointer, 1))
+    assert (finding.key, finding.message) == (key, "unknown key")
+
+
+def test_unknown_key_in_an_extract_hatch() -> None:
+    extract = {"untrusted_build_command": "sh x.sh", "bogus": 1}
+    finding = only(PACK, put("/build/text/0/extract", extract))
+    assert (finding.key, finding.message) == ("build.text[0].extract.bogus", "unknown key")
+
+
+def test_a_method_has_only_its_own_subtables() -> None:
+    # A deck's method has no texts, so an input can't be both a text and an image input
+    text = parse(PACK.data()).model_dump(by_alias=True, exclude_unset=True)["build"]["text"]
+    finding = only(DECK, put("/build/text", text))
+    assert (finding.key, finding.message) == ("build.text", "unknown key")
+    finding = only(PACK, put("/build/images", [{"input": "book"}]))
+    assert (finding.key, finding.message) == ("build.images", "unknown key")
+
+
+def test_an_unknown_kind() -> None:
+    finding = only(DECK, put("/input/0/kind", "supplied"))
+    assert finding.key == "input[0].kind"
+    assert finding.message == "an input's kind is one of fetched, build-local, vendored"
+
+
+def test_a_build_local_input_has_no_url() -> None:
+    finding = only(LOCAL_DECK, put("/input/0/url", ["https://example.org/scans.zip"]))
+    assert finding.key == "input[0].url"
+
+
+@pytest.mark.parametrize(
+    ("example", "patch", "key"),
+    [
+        (DECK, put("/input/0/url", []), "input[0].url"),
+        (DECK, put("/input/0/url/0", "http://example.org/scans.zip"), "input[0].url[0]"),
+        (DECK, put("/input/0/url/0", "https://"), "input[0].url[0]"),
+        (DECK, put("/input/0/sha256", "E" * 64), "input[0].sha256"),
+        (DECK, put("/input/0/size", -1), "input[0].size"),
+        (DECK, put("/input/0/name", "Scans"), "input[0].name"),
+        (DECK, remove("/input/0/sha256"), "input[0].sha256"),
+        (LOCAL_DECK, put("/input/0/label", ""), "input[0].label"),
+        (LOCAL_PACK, put("/input/0/accepted", []), "input[0].accepted"),
+        (LOCAL_PACK, put("/input/0/accepted/0/format", ""), "input[0].accepted[0].format"),
+        (DECK, put("/input/-", {**VENDORED, "path": "/tool.sh"}), "input[1].path"),
+    ],
+)
+def test_rejected_input_values(example: RecipeFixture, patch: PatchOp, key: str) -> None:
+    assert only(example, patch).key == key
+
+
+def test_accepted_is_refused_on_an_image_input() -> None:
+    accepted = {"sha256": HASH, "size": 1, "format": "png"}
+    finding = only(LOCAL_DECK, put("/input/0/accepted", [accepted]))
+    assert finding.key == "input[0].accepted"
+    assert "image input" in finding.message
+
+
+def test_accepted_is_required_on_any_other_build_local_input() -> None:
+    finding = only(LOCAL_PACK, remove("/input/0/accepted"))
+    assert (finding.key, finding.message) == (
+        "input[0].accepted",
+        "required, except on an image input",
+    )
+    unread = {"name": "extra", "kind": "build-local", "label": "a booklet"}
+    assert only(LOCAL_PACK, put("/input/-", unread)).key == "input[1].accepted"
+
+
+def test_an_accepted_label_is_optional() -> None:
+    parse(LOCAL_PACK.data(remove("/input/0/accepted/0/label")))
+
+
+def test_input_names_are_unique() -> None:
+    finding = only(DECK, put("/input/-", {**VENDORED, "name": "scans"}))
+    assert (finding.key, finding.message) == ("input[1].name", "repeats the name of input[0]")
+
+
+# --- terms ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("example", "pointer", "key", "known"),
+    [
+        (PACK, "/build/text/0/extract", "build.text[0].extract", "plain/1, mobi6-html/1"),
+        (PACK, "/build/text/0/parser", "build.text[0].parser", "spans/1"),
+        (DECK, "/build/images/0/binding", "build.images[0].binding", "lxx-pixels/1"),
+        (DECK, "/build/method", "build.method", "assemble-pack/1, assemble-deck/1"),
+    ],
+)
+def test_an_unknown_term(example: RecipeFixture, pointer: str, key: str, known: str) -> None:
+    finding = only(example, put(pointer, "Velvet Thunder/1"))
+    assert finding.key == key
+    assert finding.message == f"unknown term; this tool supports {known}"
+
+
+def test_bindings_are_the_card_lists() -> None:
+    entry: dict[str, object] = {"back": [{"design": "classic", "pixels": HASH}]}
+    for binding in terms(Binding):
+        assert cards.parse(entry, binding).entries()
+
+
+# --- [build] -------------------------------------------------------------------
+
+ONE_OF = "[build] has exactly one of method or untrusted_build_command"
+
+
+def test_build_has_a_method_or_a_hatch() -> None:
+    finding = only(DECK, put("/build/untrusted_build_command", ["sh build.sh"]))
+    assert (finding.key, finding.message) == ("build", ONE_OF)
+    finding = only(DECK, put("/build", {}))
+    assert (finding.key, finding.message) == ("build", ONE_OF)
+
+
+def test_a_hatch_builds_any_output_and_has_no_subtables() -> None:
+    hatch = {"untrusted_build_command": ["sh build.sh"]}
+    for example in (DECK, PACK):
+        assert isinstance(parse(example.data(put("/build", hatch))).build, Hatch)
+    finding = only(DECK, put("/build", {**hatch, "deck": {"manifest": "deck.toml"}}))
+    assert (finding.key, finding.message) == ("build.deck", "unknown key")
+    assert only(DECK, put("/build", {"untrusted_build_command": []})).key == (
+        "build.untrusted_build_command"
+    )
+
+
+def test_a_method_builds_its_own_kind() -> None:
+    finding = only(DECK, put("/output/kind", "esoterica"))
+    assert finding.key == "build.method"
+    assert finding.message == 'assemble-deck/1 builds [output].kind = "deck"'
+    method, counts = problems(PACK, put("/output/kind", "deck"))
+    assert method.message == 'assemble-pack/1 builds [output].kind = "esoterica"'
+    assert (counts.key, counts.message) == (
+        'expect."passages.*"',
+        "a deck's counts are cards and backs",
+    )
+
+
+def test_every_rule_reports_at_once() -> None:
+    found = problems(
+        LOCAL_DECK,
+        put("/input/-", {**VENDORED, "name": "scans"}),
+        put("/input/0/accepted", [{"sha256": HASH, "size": 1, "format": "png"}]),
+        put("/expect/groups", 1),
+    )
+    assert [f.key for f in found] == [
+        "input[1].name",
+        "input[0].accepted",
+        "expect.groups",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("patch", "key"),
+    [
+        (put("/build/deck/heights", []), "build.deck.heights"),
+        (put("/build/deck/heights", [2400, 0]), "build.deck.heights[1]"),
+        (put("/build/deck/heights", [2400, 2400]), "build.deck.heights"),
+        (put("/build/deck/heights", [2400.0]), "build.deck.heights[0]"),
+        (remove("/build/deck/manifest"), "build.deck.manifest"),
+        (put("/build/images", []), "build.images"),
+        (remove("/build/deck"), "build.deck"),
+    ],
+)
+def test_rejected_deck_values(patch: PatchOp, key: str) -> None:
+    assert only(DECK, patch).key == key
+
+
+@pytest.mark.parametrize(
+    ("pointer", "path", "message"),
+    [
+        ("/build/deck/manifest", "/deck.toml", "relative, with / separators"),
+        ("/build/deck/manifest", "decks\\deck.toml", "relative, with / separators"),
+        ("/build/deck/files/0", "../ATTRIBUTION.md", "no .. component"),
+        ("/build/deck/files/0", "a/../ATTRIBUTION.md", "no .. component"),
+        ("/build/images/0/cards", ".cards.toml", "no component that starts with '.'"),
+        ("/build/images/0/cards", "lists/.hidden/cards.toml", "starts with '.'"),
+        ("/build/images/0/cards", "", "relative"),
+    ],
+)
+def test_an_included_path(pointer: str, path: str, message: str) -> None:
+    finding = only(DECK, put(pointer, path))
+    assert finding.key == pointer.strip("/").replace("/0", "[0]").replace("/", ".")
+    assert message in finding.message
+
+
+@pytest.mark.parametrize(
+    ("patch", "key"),
+    [
+        (put("/build/text/0/extract", 3), "build.text[0].extract"),
+        (
+            put("/build/text/0/extract", {"untrusted_build_command": ""}),
+            "build.text[0].extract.untrusted_build_command",
+        ),
+        (put("/build/text/0/normalize/0", "NFC"), "build.text[0].normalize[0]"),
+        (put("/build/text/0/lines", -1), "build.text[0].lines"),
+        (put("/build/text/0/coverage", "most"), "build.text[0].coverage"),
+        (remove("/build/text/0/spans"), "build.text[0].spans"),
+        (put("/build/text", []), "build.text"),
+    ],
+)
+def test_rejected_text_values(patch: PatchOp, key: str) -> None:
+    assert only(PACK, patch).key == key
+
+
+def test_a_text_extracted_by_a_hatch() -> None:
+    extract = {"untrusted_build_command": 'pdftotext "$LXX_INPUT" -'}
+    recipe = parse(
+        LOCAL_PACK.data(
+            put("/build/text/0/extract", extract), put("/build/text/0/normalize", [])
+        )
+    )
+    assert isinstance(recipe.build, AssemblePack)
+    assert isinstance(recipe.build.text[0].extract, ExtractHatch)
+
+
+def test_drops_need_full_coverage() -> None:
+    finding = only(PACK, put("/build/text/0/coverage", "partial"))
+    assert finding.key == "build.text[0].drops"
+    parse(PACK.data(put("/build/text/0/coverage", "partial"), remove("/build/text/0/drops")))
+
+
+def test_build_meta_is_passed_on_unchecked() -> None:
+    recipe = parse(PACK.data(put("/build/meta/anything", {"at": ["all"]})))
+    assert isinstance(recipe.build, AssemblePack)
+    assert recipe.build.meta["anything"] == {"at": ["all"]}
+
+
+# --- what a method reads ---------------------------------------------------------
+
+
+def test_a_method_reads_an_input_that_exists() -> None:
+    finding = only(DECK, put("/build/images/0/input", "photos"))
+    assert (finding.key, finding.message) == ("build.images[0].input", "names no [[input]]")
+    assert only(PACK, put("/build/text/0/input", "booklet")).key == "build.text[0].input"
+
+
+def test_a_method_reads_an_input_once() -> None:
+    images = parse(DECK.data()).model_dump(by_alias=True)["build"]["images"][0]
+    finding = only(DECK, put("/build/images/-", images))
+    assert finding.key == "build.images[1].input"
+    assert finding.message == "the input is already read at build.images[0].input"
+    text = parse(PACK.data()).model_dump(by_alias=True, exclude_unset=True)["build"]["text"][0]
+    assert only(PACK, put("/build/text/-", text)).key == "build.text[1].input"
+
+
+@pytest.mark.parametrize(
+    ("example", "pointer", "key"),
+    [
+        (DECK, "/build/images/0/input", "build.images[0].input"),
+        (PACK, "/build/text/0/input", "build.text[0].input"),
+    ],
+)
+def test_a_method_never_reads_a_vendored_input(
+    example: RecipeFixture, pointer: str, key: str
+) -> None:
+    finding = only(example, put("/input/-", VENDORED), put(pointer, "tool"))
+    assert finding.key == key
+    assert "never a vendored one" in finding.message
+
+
+def test_a_hatch_reads_a_vendored_input() -> None:
+    hatch = {"untrusted_build_command": ["sh tool.sh"]}
+    recipe = parse(DECK.data(put("/input/-", VENDORED), put("/build", hatch)))
+    assert list(recipe.includes()) == [(("input", 1, "path"), "tool.sh")]
+
+
+def test_includes_lists_every_path() -> None:
+    assert list(parse(DECK.data()).includes()) == [
+        (("build", "deck", "manifest"), "deck.toml"),
+        (("build", "deck", "files", 0), "ATTRIBUTION.md"),
+        (("build", "images", 0, "cards"), "cards.toml"),
+    ]
+    assert list(parse(PACK.data()).includes()) == [
+        (("build", "text", 0, "spans"), "spans.toml"),
+        (("build", "text", 0, "drops"), "drops.toml"),
+    ]
+
+
+# --- [expect] ------------------------------------------------------------------
+
+
+def test_a_deck_counts_cards_and_backs_only() -> None:
+    finding = only(DECK, put("/expect/passages.*", 2))
+    assert (finding.key, finding.message) == (
+        'expect."passages.*"',
+        "a deck's counts are cards and backs",
+    )
+    finding = only(DECK, put("/expect/The Fool's journey", 1))
+    assert finding.key == 'expect."…"'
+    assert "Fool" not in str(finding)
+
+
+def test_a_pack_counts_anything() -> None:
+    recipe = parse(PACK.data(put("/expect/groups", 3)))
+    assert recipe.expect is not None
+    assert recipe.expect.counts == {"cards": 2, "passages.*": 2, "groups": 3}
+
+
+@pytest.mark.parametrize(
+    ("patch", "key"),
+    [
+        (put("/expect/cards", -1), "expect.cards"),
+        (put("/expect/cards", "2"), "expect.cards"),
+        (put("/expect/sha256", "x"), "expect.sha256"),
+    ],
+)
+def test_rejected_expect_values(patch: PatchOp, key: str) -> None:
+    assert only(PACK, patch).key == key
+
+
+def test_expect_is_optional() -> None:
+    assert parse(DECK.data(remove("/expect"))).expect is None
