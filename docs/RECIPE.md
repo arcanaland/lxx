@@ -366,17 +366,9 @@ An entry keeps its source image's alpha. An entry without `corner_radius` whose 
 
 **The corner mask** is a rounded rectangle with corners of `corner_radius`, bounded by the entry's `mask` or, without one, by the crop or, without one, by the whole rotated image. A `mask` may extend past the image, for a card whose edges the frame has cut off. Pixels outside it become transparent, and its edge is antialiased.
 
-The mask's bounds and the crop are in pixel edges of the rotated source image: pixel (i, j) spans [i, i+1] × [j, j+1]. For each pixel (i, j) of the cropped image, with the crop's origin `(cx0, cy0)` (`(0, 0)` without a crop), the bounds' centre `c`, half size `h` and radius `r`:
+The mask's bounds and the crop are in pixel edges of the rotated source image: pixel (i, j) spans [i, i+1] × [j, j+1].
 
-1. `p = (cx0 + i + 0.5, cy0 + j + 0.5)`.
-2. `q = |p − c| − (h − r)`, componentwise. With `ox = max(qx, 0)` and `oy = max(qy, 0)`, `d = r − sqrt(ox·ox + oy·oy) − min(max(qx, qy), 0)`, which is positive inside.
-3. `k = min(max(0.5 + d, 0), 1)`.
-4. `m = floor(255·k + 0.5)`.
-5. The pixel's alpha `a` becomes `(a·m + 127) // 255`, in integers.
-
-Steps 1–4 are evaluated in IEEE 754 binary64, each operation rounded on its own in the order written, with no fused multiply-add. Every operation they use is exact or correctly rounded, so every builder gets the same alpha. `sqrt` is a square root, not a library distance function such as `hypot`, which isn't required to be correctly rounded.
-
-**Pending.** The resampling filter and the PNG encoding, which fix the deck's bytes ([Appendix A](#appendix-a-open-questions)).
+**Pending.** The mask's antialiasing, the resampling filter and the PNG encoding, which fix the deck's bytes ([Appendix A](#appendix-a-open-questions)).
 
 #### 5.2.1 `[build.deck]`
 
@@ -657,18 +649,18 @@ The checks that keep text out apply only to recipes with a `build-local` input, 
 
 ## Appendix A: Open Questions
 
-| Question                                                                                                                                                                                             | Where it's decided                             |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| Whether a perceptual binding is added                                                                                                                                                                | Its own revision ([§8.3](#83-bindings))        |
-| What package file `[expect].sha256` covers for a pack, and the document's key order and TOML serialization, which fix its bytes                                                                      | `lxx build` ([§5.1](#51-assemble-pack1))       |
-| The keys of `[build.meta]`: which are the pack's `[meta]`, which order its entries, and whether the pack's work and license come from it                                                             | `lxx build` ([§5.1](#51-assemble-pack1))       |
-| The resampling filter and the PNG compression level `assemble-deck/1` uses. lxx pins Pillow exactly. What `[expect].sha256` covers if two machines ever write different bytes is left until one does | `lxx build` ([§5.2](#52-assemble-deck1))       |
-| The provenance record                                                                                                                                                                                | `lxx build` ([§11](#11-building))              |
-| Whether `plain/1` keeps or removes a leading byte order mark                                                                                                                                         | `plain/1` ([§8.1](#81-extractors))             |
-| Which Unicode version `nfc` and the whitespace definition follow. lxx's Python 3.14 has Unicode 16.0, and Python 3.15 has 17.0                                                                       | This document ([§8.2](#82-normalizations))     |
-| Whether `[output].identifier` must be a qualified identifier with a type segment matching `kind`                                                                                                     | This document ([§3.3](#33-output))             |
-| Whether a recipe zip needs DECK.md's rule of a stored `mimetype` entry first. If it's adopted, recipes already published keep their bytes                                                            | specifications ([§10](#10-the-recipe-package)) |
-| The catalog entry's version string (`<output version>-<release>` or otherwise)                                                                                                                       | reliquary ([§1.1](#11-scope-and-design-goals)) |
+| Question                                                                                                                                                                                                                             | Where it's decided                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
+| Whether a perceptual binding is added                                                                                                                                                                                                | Its own revision ([§8.3](#83-bindings))        |
+| What package file `[expect].sha256` covers for a pack, and the document's key order and TOML serialization, which fix its bytes                                                                                                      | `lxx build` ([§5.1](#51-assemble-pack1))       |
+| The keys of `[build.meta]`: which are the pack's `[meta]`, which order its entries, and whether the pack's work and license come from it                                                                                             | `lxx build` ([§5.1](#51-assemble-pack1))       |
+| The corner mask's antialiasing, the resampling filter and the PNG compression level `assemble-deck/1` uses. lxx pins Pillow exactly. What `[expect].sha256` covers if two machines ever write different bytes is left until one does | `lxx build` ([§5.2](#52-assemble-deck1))       |
+| The provenance record                                                                                                                                                                                                                | `lxx build` ([§11](#11-building))              |
+| Whether `plain/1` keeps or removes a leading byte order mark                                                                                                                                                                         | `plain/1` ([§8.1](#81-extractors))             |
+| Which Unicode version `nfc` and the whitespace definition follow. lxx's Python 3.14 has Unicode 16.0, and Python 3.15 has 17.0                                                                                                       | This document ([§8.2](#82-normalizations))     |
+| Whether `[output].identifier` must be a qualified identifier with a type segment matching `kind`                                                                                                                                     | This document ([§3.3](#33-output))             |
+| Whether a recipe zip needs DECK.md's rule of a stored `mimetype` entry first. If it's adopted, recipes already published keep their bytes                                                                                            | specifications ([§10](#10-the-recipe-package)) |
+| The catalog entry's version string (`<output version>-<release>` or otherwise)                                                                                                                                                       | reliquary ([§1.1](#11-scope-and-design-goals)) |
 
 ## Appendix B: Examples
 

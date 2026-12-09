@@ -1,13 +1,4 @@
-"""Rotate, crop and the corner mask (docs/RECIPE.md §5.2)
-
-Every function takes and returns 8-bit RGBA as an (h, w, 4) uint8 array. Nothing is resampled.
-
-The corner mask's antialiasing is part of the deck's bytes, so it is defined exactly, in
-IEEE binary64, and computed one numpy ufunc per operation in the formula's order. Separate ufunc
-calls can't be contracted into a fused multiply-add, and every operation used is exact or
-correctly rounded, so every platform gets the same bytes. A distance is the square root of a sum
-of squares, not libm's two-argument distance function, which isn't promised to round correctly.
-"""
+"""Rotation, crop and corner mask"""
 
 from __future__ import annotations
 
@@ -19,65 +10,74 @@ import numpy.typing as npt
 from lxx.images.decode import RGBA
 from lxx.images.geometry import Box
 
-# Rows computed at once by the mask, which bounds its float64 temporaries
-_BAND: Final = 256
+# Rows the mask computes at once, which bounds the size of its float arrays
+_ROWS_PER_BATCH: Final = 256
 
 
 def rotate(rgba: RGBA, degrees: int) -> RGBA:
     """Rotate clockwise by 90, 180 or 270 degrees"""
     if degrees not in (90, 180, 270):
         raise ValueError("rotate takes 90, 180 or 270")
+
     return np.ascontiguousarray(np.rot90(rgba, k=-(degrees // 90)))
 
 
 def crop(rgba: RGBA, box: Box) -> RGBA:
-    """Keep the pixels inside `box`, which must lie inside the image"""
     x0, y0, x1, y1 = box
     height, width = rgba.shape[0], rgba.shape[1]
+
     if not (0 <= x0 < x1 <= width and 0 <= y0 < y1 <= height):
         raise ValueError("the crop runs past the image")
+
     return np.ascontiguousarray(rgba[y0:y1, x0:x1])
 
 
-def mask(rgba: RGBA, bounds: Box, radius: float, origin: tuple[int, int] = (0, 0)) -> RGBA:
-    """Round the corners: a rounded rectangle with corners of `radius`, bounded by `bounds`
-
-    `bounds` and `origin` are in the rotated source image's coordinates, and `origin` is where
-    `rgba`'s top-left pixel sits in them, the crop's `(x0, y0)`. `bounds` may run past `rgba`.
-    Outside the rectangle alpha becomes 0, inside it is kept, and along its edge it is scaled
-    by the pixel's coverage.
-    """
+def mask(rgba: RGBA, bounds: Box, radius: float, top_left: tuple[int, int] = (0, 0)) -> RGBA:
+    """Round the corners"""
     if not radius > 0:
         raise ValueError("radius must be > 0")
+
     height, width = rgba.shape[0], rgba.shape[1]
     out = rgba.copy()
-    # Step 1's x coordinates are the same for every row
-    qx = _q(origin[0], width, bounds[0], bounds[2], radius)[np.newaxis, :]
-    for top in range(0, height, _BAND):
-        rows = min(_BAND, height - top)
-        qy = _q(origin[1] + top, rows, bounds[1], bounds[3], radius)[:, np.newaxis]
-        levels = _levels(qx, qy, radius)
-        alpha = out[top : top + rows, :, 3].astype(np.uint32)
-        out[top : top + rows, :, 3] = (alpha * levels + 127) // 255
+
+    x0, y0, x1, y1 = bounds
+    columns_beyond = _beyond_inner_edges(top_left[0], width, x0, x1, radius)[np.newaxis, :]
+    for first_row in range(0, height, _ROWS_PER_BATCH):
+        rows = min(_ROWS_PER_BATCH, height - first_row)
+        rows_beyond = _beyond_inner_edges(top_left[1] + first_row, rows, y0, y1, radius)
+        opacity = _opacity(columns_beyond, rows_beyond[:, np.newaxis], radius)
+        batch = out[first_row : first_row + rows, :, 3]
+
+        # alpha × opacity / 255
+        batch[:] = (batch.astype(np.uint32) * opacity + 127) // 255
+
     return out
 
 
-def _q(start: int, count: int, low: int, high: int, radius: float) -> npt.NDArray[np.float64]:
-    """Steps 1 and 2 along one axis: q = |p - c| - (h - r)"""
-    p = np.add(np.add(float(start), np.arange(count, dtype=np.float64)), 0.5)
-    centre = (float(low) + float(high)) / 2.0
-    half = (float(high) - float(low)) / 2.0
-    return np.subtract(np.abs(np.subtract(p, centre)), half - radius)
+def _beyond_inner_edges(
+    first: int, count: int, low: int, high: int, radius: float
+) -> npt.NDArray[np.float64]:
+    """How far each pixel center along one axis lies past the inner rectangle's edges"""
+    centres = np.add(np.add(float(first), np.arange(count, dtype=np.float64)), 0.5)
+    middle = (float(low) + float(high)) / 2.0
+    half_size = (float(high) - float(low)) / 2.0
+    from_middle = np.abs(np.subtract(centres, middle))
+
+    return np.subtract(from_middle, half_size - radius)
 
 
-def _levels(
-    qx: npt.NDArray[np.float64], qy: npt.NDArray[np.float64], radius: float
+def _opacity(
+    columns_beyond: npt.NDArray[np.float64], rows_beyond: npt.NDArray[np.float64], radius: float
 ) -> npt.NDArray[np.uint32]:
-    """Steps 2 to 4: the signed distance, the coverage, then the 8-bit level"""
-    ox = np.maximum(qx, 0.0)
-    oy = np.maximum(qy, 0.0)
-    outside = np.sqrt(np.add(np.multiply(ox, ox), np.multiply(oy, oy)))
-    inside = np.minimum(np.maximum(qx, qy), 0.0)
-    d = np.subtract(np.subtract(radius, outside), inside)
-    k = np.minimum(np.maximum(np.add(0.5, d), 0.0), 1.0)
-    return np.floor(np.add(np.multiply(255.0, k), 0.5)).astype(np.uint32)
+    """Each pixel's coverage by the rounded rectangle from 0 to 255"""
+    past_x = np.maximum(columns_beyond, 0.0)
+    past_y = np.maximum(rows_beyond, 0.0)
+
+    distance_outside = np.sqrt(np.add(np.multiply(past_x, past_x), np.multiply(past_y, past_y)))
+
+    depth_inside = np.minimum(np.maximum(columns_beyond, rows_beyond), 0.0)
+
+    inside_edge = np.subtract(np.subtract(radius, distance_outside), depth_inside)
+
+    coverage = np.minimum(np.maximum(np.add(0.5, inside_edge), 0.0), 1.0)
+    return np.floor(np.add(np.multiply(255.0, coverage), 0.5)).astype(np.uint32)

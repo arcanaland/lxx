@@ -141,7 +141,7 @@ def test_multi_frame_fails(fmt: str) -> None:
 
 
 def test_not_an_image_fails_without_saying_much() -> None:
-    with pytest.raises(DecodeError, match="not a PNG"):
+    with pytest.raises(DecodeError, match="unidentified image"):
         decode(b"just some text")
 
 

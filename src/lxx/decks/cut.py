@@ -38,6 +38,6 @@ def apply(rgba: RGBA, entry: Entry) -> RGBA:
         out = crop(out, entry.crop)
     if entry.corner_radius is not None:
         bounds = entry.bounds or (0, 0, *size)
-        origin = (entry.crop[0], entry.crop[1]) if entry.crop is not None else (0, 0)
-        out = mask(out, bounds, entry.corner_radius, origin)
+        top_left = (entry.crop[0], entry.crop[1]) if entry.crop is not None else (0, 0)
+        out = mask(out, bounds, entry.corner_radius, top_left)
     return out

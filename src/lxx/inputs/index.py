@@ -1,15 +1,4 @@
-"""Build-local inputs: the input directory and its index (docs/RECIPE.md §4.3)
-
-The builder keeps its own files under `$LXX_INPUT_DIR`, in nested directories. lxx indexes
-them in a cache it never commits: for every regular file its sha256 and base name, and for
-every image its lxx-pixels/1 hash or why it couldn't be decoded. An unchanged file is never read
-twice.
-
-Archives are ordinary files and are never opened, and symlinks are never followed.
-
-**No file path leaves this package.** A lookup returns pixels, and errors name no file. Paths
-appear only in debug logging, which is off by default.
-"""
+"""Build-local inputs"""
 
 from __future__ import annotations
 

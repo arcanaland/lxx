@@ -1,1 +1,1 @@
-"""Images: decoding, bindings and transforms. Knows nothing about recipes."""
+"""Image processing and transformations"""
