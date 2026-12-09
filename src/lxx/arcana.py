@@ -1,8 +1,4 @@
-"""DECK.md names, read through libarcana
-
-This is the only module that imports arcana_tarot. Where its Python binding doesn't yet offer
-something lxx needs, the stopgap is here, so it goes away in one place when libarcana adds it.
-"""
+"""shim around libarcana"""
 
 from __future__ import annotations
 
@@ -10,9 +6,8 @@ import arcana_tarot as arcana
 
 
 def is_custom_name(name: str) -> bool:
-    """DECK.md's custom-name, without the reserved-name check libarcana doesn't bind yet"""
-    # Stopgap: libarcana's is_custom_name isn't bound, and is_valid_identifier allows a leading
-    # digit
+    # Stopgap:
+    # libarcana doesn't have is_custom_name and is_valid_identifier allows digit prefix
     if not arcana.is_valid_identifier(name):
         return False
 
@@ -35,7 +30,7 @@ def is_card_ref(ref: str) -> bool:
 
 
 def card_asset_path(ref: str) -> str:
-    """A card's asset path, without its image root or extension: `major_arcana/06.two_women`"""
+    """A card's asset path, without its image root or extension"""
     # Stopgap: libarcana maps files to cards, but not cards to files
     canonical, colon, variant = ref.partition(":")
     stem = canonical.replace(".", "/")
