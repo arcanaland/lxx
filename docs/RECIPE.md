@@ -196,7 +196,7 @@ The package the recipe builds. REQUIRED. A recipe builds exactly one package.
 | image                     | one zip (verified by hash)  | one image per card (matched by binding) | rejected                    |
 | `untrusted_build_command` | one file (verified by hash) | one file (verified by hash)             | one file (verified by hash) |
 
-**Pins.** A recipe pins the contents for the inputs. A text's pin is its extractor and normalizations with the canonical text's `sha256` and `lines` ([§5.1.1](#511-buildtext)). An image set's pin is its binding with each card's hash ([§8.3](#83-bindings)). A pin is **exact** if two inputs with the same pinned hash always give the build the same content, and a recipe is exact only if all of its pins are.
+**Pins.** A recipe pins the contents for the inputs. A text's pin is its extractor and normalizations with the canonical text's `sha256` and `lines` ([§5.1.1](#511-buildtext)). An image set's pin is its binding with each entry's hash ([§8.3](#83-bindings), [§9.3](#93-cardstoml)). A pin is **exact** if two inputs with the same pinned hash always give the build the same content, and a recipe is exact only if all of its pins are.
 
 ### 4.1 Common Keys
 
@@ -240,7 +240,7 @@ lxx looks for build-local files under the `$LXX_INPUT_DIR` directory named by or
 
 **A text input or an unread input** is one file. A builder finds it among the files it was given by a hash in `accepted`. For a text input, the builder checks it by its canonical text ([§5.1.1](#511-buildtext)), and each `accepted` entry MUST yield the same canonical text. A builder MAY accept a file given by path that isn't in `accepted` if it yields the canonical text, and records in the build's provenance that the file wasn't listed. An unread input is checked by the hashes in `accepted` alone.
 
-**An image input** is one image per card in its image set's card list. A builder finds each card among the image files it was given, and checks it via as image set binding ([§8.3](#83-bindings)). Under an exact binding such as `lxx-pixels/1`, that's a lookup by hash and a recomputation of it. Other images there are ignored. A card that can't be found fails the build, and the builder's message names the card path, not a file path. A builder MUST NOT record a file hash for any image it found. The build's provenance lists the cards' pixel hashes.
+**An image input** is one image per entry in its image set's card list ([§9.3](#93-cardstoml)). A builder finds each entry among the image files it was given, and checks it by its image set's binding ([§8.3](#83-bindings)). Under an exact binding such as `lxx-pixels/1`, that's a lookup by hash and a recomputation of it. Other images there are ignored. An entry that can't be found fails the build, and the builder's message names the entry by its kind and key, such as `card major_arcana.00`, not by a file path. A builder MUST NOT record a file hash for any image it found. The build's provenance lists the entries' pixel hashes.
 
 A builder MUST refuse an input that is both a text input and an image input, and a `url` key on any build-local input, suggesting the recipe use a fetched input instead.
 
@@ -338,7 +338,7 @@ A line is **blank** if every character in it is whitespace, or it has none. A ch
 
 ### 5.2 `assemble-deck/1`
 
-Builds a deck conforming to the Tarot Deck Specification from the card images its image sets bind. Each card is found by its binding, rotated, cropped and, where the card list asks, masked to rounded corners, then written into a conformant deck package at each of the deck's heights.
+Builds a deck conforming to the Tarot Deck Specification from the images its image sets bind: cards and card backs. Each is found by its binding, rotated, cropped and, where the card list asks, masked to rounded corners, then written into a conformant deck package at each of the deck's heights.
 
 | Table              | Required          | Meaning                                                                                                   |
 | ------------------ | ----------------- | --------------------------------------------------------------------------------------------------------- |
@@ -360,11 +360,13 @@ binding = "lxx-pixels/1"
 cards = "cards.toml"
 ```
 
-A card's image is its source image with the card list's transforms applied in this order: `rotate`, then `crop`, then the corner mask that `corner_radius` and `mask` describe ([§9.3](#93-cardstoml)). The result is scaled to each height in `heights`, keeping its aspect ratio, and written under that height's raster root, `h<height>/`. A builder MUST fail when a height is greater than a card's cropped height, rather than upscale it.
+An entry's image is its source image with the card list's transforms applied in this order: `rotate`, then `crop`, then the corner mask that `corner_radius` and `mask` describe ([§9.3](#93-cardstoml)). The result is scaled to each height in `heights`, keeping its aspect ratio, and written under that height's raster root at the entry's asset path ([§9.3](#93-cardstoml)): `h<height>/<asset path>.png`. A builder MUST fail when a height is greater than an entry's cropped height, rather than upscale it.
 
-A card keeps its source image's alpha. A card without `corner_radius` whose source has no alpha stays opaque.
+An entry keeps its source image's alpha. An entry without `corner_radius` whose source has no alpha stays opaque.
 
-**The corner mask** is a rounded rectangle with corners of `corner_radius`, bounded by the card's `mask` or, without one, by the cropped image. A `mask` may extend past the image, for a card whose edges the frame has cut off. Pixels outside it become transparent, and its edge is antialiased.
+**The corner mask** is a rounded rectangle with corners of `corner_radius`, bounded by the entry's `mask` or, without one, by the crop or, without one, by the whole rotated image. A `mask` may extend past the image, for a card whose edges the frame has cut off. Pixels outside it become transparent, and its edge is antialiased.
+
+The mask's bounds and the crop are in pixel edges of the rotated source image: pixel (i, j) spans [i, i+1] × [j, j+1].
 
 **Pending.** The mask's antialiasing, the resampling filter and the PNG encoding, which fix the deck's bytes ([Appendix A](#appendix-a-open-questions)).
 
@@ -392,7 +394,7 @@ The input MUST be `fetched` or `build-local`. A builder MUST refuse an image set
 
 A fetched image input is a zip archive. A builder checks it by its hash ([§4.2](#42-fetched)), unpacks it, and finds the cards among the images it holds. A build-local image input's cards are found one by one ([§4.3](#43-build-local)).
 
-A card path MUST NOT appear in more than one image set's card list.
+An entry's identity, its kind and key ([§9.3](#93-cardstoml)), MUST NOT appear in more than one image set's card list.
 
 ## 6. Expectations
 
@@ -440,7 +442,7 @@ A builder runs each command with `sh -c`, in a scratch directory, with this envi
 
 A command MUST NOT be given `$LXX_INPUT_DIR` or the location of any file other than its own inputs.
 
-In `$LXX_WORK_DIR`, a build-local image input ([§4.3](#43-build-local)) is a directory named after the input, holding each card as `<card path>.png` (e.g., `scans/major_arcana/00.png`). Each is the card's decoded source pixels, before any transform, re-encoded losslessly as PNG, so a hatch never sees the builder's file names or metadata.
+In `$LXX_WORK_DIR`, a build-local image input ([§4.3](#43-build-local)) is a directory named after the input, holding each entry at its asset path ([§9.3](#93-cardstoml)) as `<asset path>.png` (e.g., `scans/major_arcana/00.png`, `scans/card_backs/classic.png`). Each is the entry's decoded source pixels, before any transform, re-encoded losslessly as PNG, so a hatch never sees the builder's file names or metadata.
 
 A builder MUST print a warning that names each command before running it. It MUST be able to refuse every hatch (lxx: `lxx build --no-untrusted`) and MUST record each command it ran in the build's provenance. A linter MUST warn about each hatch and in strict mode (lxx: `lxx recipe lint --strict`) MUST treat each one as an error.
 
@@ -456,7 +458,7 @@ These are every term format 1 defines. A builder MUST refuse a term it doesn't k
 | -------------------------- | ----------------- | --------------------------------------- |
 | `[[build.text]].extract`   | `plain/1`         | Defined, [§8.1](#81-extractors)         |
 | `[[build.text]].extract`   | `mobi6-html/1`    | Defined, [§8.1](#81-extractors)         |
-| `[[build.images]].binding` | `lxx-pixels/1`    | **Pending**, [§8.3](#83-bindings)       |
+| `[[build.images]].binding` | `lxx-pixels/1`    | Defined, [§8.3](#83-bindings)           |
 | `[[build.text]].parser`    | `spans/1`         | Defined, [§8.4](#84-parsers)            |
 | `[build].method`           | `assemble-pack/1` | **Pending**, [§5.1](#51-assemble-pack1) |
 | `[build].method`           | `assemble-deck/1` | **Pending**, [§5.2](#52-assemble-deck1) |
@@ -492,15 +494,22 @@ A closed set. Each normalization takes and returns a string.
 
 ### 8.3 Bindings
 
-A binding is an image set's pin ([§4](#4-inputs)). It identifies each card among the set's images ([§5.2.2](#522-buildimages)) by a hash of the image, and is exact if two images with the same hash are always the same picture pixel for pixel. A binding also defines how a card is found among a build-local image input's images ([§4.3](#43-build-local)).
+A binding is an image set's pin ([§4](#4-inputs)). It identifies each entry of the set's card list among the set's images ([§5.2.2](#522-buildimages)) by a hash of the image, and is exact if two images with the same hash are always the same picture pixel for pixel. A binding also defines how an entry is found among a build-local image input's images ([§4.3](#43-build-local)).
 
-**`lxx-pixels/1`** (exact). **Pending.** The intended definition is the hash of the decoded pixels, not the file's bytes, so re-encoding a PNG, stripping its metadata or moving it to another directory doesn't change it:
+**`lxx-pixels/1`** (exact). The hash of an image's decoded pixels, not its file's bytes, so re-encoding a PNG, stripping its metadata or moving it to another directory doesn't change it. It is the lowercase hex of:
 
 ```text
 sha256(b"lxx-pixels/1\n" + b"<w>x<h> RGBA8\n" + raw RGBA bytes)
 ```
 
-where the image is decoded without applying EXIF orientation, ICC profiles, gamma or chromaticity chunks and converted to 8-bit RGBA. An image without alpha has alpha 255 everywhere. 16-bit and multi-frame images fail.
+where `<w>` and `<h>` are the width and height in decimal, and the raw bytes are the pixels row by row from the top, each pixel's R, G, B and A in that order.
+
+- A file whose extension is `.png`, `.jpg`, `.jpeg`, `.webp`, `.tif` or `.tiff`, in any case, is an image. Every other file isn't, and is never decoded.
+- The image is decoded as stored and converted to 8-bit RGBA. No orientation is applied, whether from EXIF or a TIFF tag, and no ICC profile, `gAMA` or `cHRM`.
+- An image without alpha has alpha 255 everywhere. A grayscale pixel has R = G = B. A palette or grayscale image with `tRNS` takes its transparency from it.
+- An image with more than 8 bits per channel fails, and so does one with more than one frame, such as an animated PNG or WebP or a multi-page TIFF.
+
+> Note: decoding a lossy format such as JPEG isn't exactly specified, so lxx pins its decoder, Pillow, exactly and records its version in a build's provenance.
 
 ### 8.4 Parsers
 
@@ -546,14 +555,44 @@ Drops MUST NOT overlap each other. A drop whose lines are all blank fails. Blank
 
 ### 9.3 `cards.toml`
 
-**Pending.** The card list of an image set, named by `[[build.images]].cards`. Until it's defined, a builder reads it only as TOML. The intended shape is:
+The card list of an image set, named by `[[build.images]].cards`. It has no `schema` key: the recipe's `format` versions it.
 
-- `[[card]]`, one per card: `path` (a card path in DECK.md's layout, such as `major_arcana/00` or `card_backs/default`), `pixels` (the binding's hash), and optional transforms: `rotate` (90, 180 or 270, clockwise), `crop = [x0, y0, x1, y1]` (integers, in source pixels, applied after `rotate`), `corner_radius` (a number > 0 of source pixels) and `mask = [x0, y0, x1, y1]` (integers, in the same coordinates as `crop`, [§5.2](#52-assemble-deck1)).
-- `[[drop]]`, one per image the build ignores: `pixels` and `reason`.
-- A `[defaults]` table for a `crop`, a `corner_radius` and a `mask` that every card shares, which a card's own key overrides. They belong to the image set, not the deck, because two image sets may come at different resolutions.
-- `mask`'s bounds have `x0 < x1` and `y0 < y1`, and MAY be negative or past the image's size. The mask MUST overlap the crop. A `mask` without a `corner_radius` in effect is refused, since a square mask would only be a crop.
-- `corner_radius` is at most half the shorter side of the mask's bounds, or of the cropped image when there's no `mask`.
-- For a fetched input, every image in the archive is either a card or a drop, never both. A card list that reads a build-local input ([§4.3](#43-build-local)) MUST NOT have `[[drop]]`: that input is exactly its cards, and other images under the builder's directory are ignored.
+Each **entry** is one artwork of the deck, in a table for its kind, and is named by the key DECK.md gives that kind:
+
+| Kind | Table      | Named by | Which is                                                              | Asset path                                                      |
+| ---- | ---------- | -------- | --------------------------------------------------------------------- | --------------------------------------------------------------- |
+| card | `[[card]]` | `ref`    | A card reference: a canonical ID with an optional `:` and variant key | The canonical ID with `/` for `.`, then `.` and the variant key |
+| back | `[[back]]` | `design` | A card back's design key                                              | `card_backs/<design>`                                           |
+
+For example, `ref = "major_arcana.06:two_women"` has the asset path `major_arcana/06.two_women` and `design = "classic"` has `card_backs/classic`. An entry's **identity** is its kind and key, written as `card major_arcana.06:two_women` or `back classic`. A builder's messages name an entry by its identity. Card references and design keys follow DECK.md's grammar and reserved names (DECK.md §3.1.2, §3.2, §4.2). A later DECK.md kind of artwork is added as a table of its own.
+
+Under an exact binding such as `lxx-pixels/1`:
+
+| Key             | Type              | Required  | Meaning                                                                                                       |
+| --------------- | ----------------- | --------- | ------------------------------------------------------------------------------------------------------------- |
+| `[defaults]`    | table             | no        | A `crop`, a `corner_radius` and a `mask` for every entry of every kind, unless it sets its own                |
+| `[[card]]`      | array of tables   | see below | The deck's cards                                                                                              |
+| `card[].ref`    | string            | yes       | A card reference                                                                                              |
+| `[[back]]`      | array of tables   | see below | The deck's card backs                                                                                         |
+| `back[].design` | string            | yes       | A design key                                                                                                  |
+| `pixels`        | string            | yes       | In every entry: its `lxx-pixels/1` hash, 64 lowercase hex characters                                          |
+| `rotate`        | integer           | no        | In every entry: `90`, `180` or `270`, clockwise                                                               |
+| `crop`          | array of integers | no        | In every entry: `[x0, y0, x1, y1]` in the rotated image, with `0 ≤ x0 < x1` and `0 ≤ y0 < y1`, inside it      |
+| `corner_radius` | number            | no        | In every entry: greater than 0, in source pixels                                                              |
+| `mask`          | array of integers | no        | In every entry: `[x0, y0, x1, y1]` in the rotated image, with `x0 < x1` and `y0 < y1`. MAY lie past the image |
+| `[[drop]]`      | array of tables   | no        | An image the build ignores                                                                                    |
+| `drop[].pixels` | string            | yes       | Its hash                                                                                                      |
+| `drop[].reason` | string            | yes       | Why, without quoting the work. Non-empty                                                                      |
+
+A card list has at least one entry, of any kind: an image set may hold only backs. `[defaults]` holds the image set's `crop`, `corner_radius` and `mask`, rather than the deck, because two image sets may come at different resolutions. An entry's own key overrides the default, and the rules below apply to each entry after its defaults are applied. The transforms are applied in the order `rotate`, `crop`, mask ([§5.2](#52-assemble-deck1)).
+
+- An identity appears at most once in a card list.
+- A `mask` without a `corner_radius` is refused, since a square mask would only be a crop.
+- The `mask` MUST overlap the crop, or the whole rotated image without one.
+- `corner_radius` is at most half the shorter side of the mask's bounds ([§5.2](#52-assemble-deck1)).
+- A `crop` MUST lie inside the rotated image, which a builder checks once it has the image.
+- Two entries, of any kinds, MAY share `pixels` only if their crops differ, since one image may hold several artworks. No hash is both an entry and a drop.
+- For a fetched input, every image in the archive is either an entry or a drop. A card list that reads a build-local input ([§4.3](#43-build-local)) MUST NOT have `[[drop]]`: that input is exactly its entries, and other images under the builder's directory are ignored.
 
 ## 10. The Recipe Package
 
@@ -610,19 +649,18 @@ The checks that keep text out apply only to recipes with a `build-local` input, 
 
 ## Appendix A: Open Questions
 
-| Question                                                                                                                                                                                                                             | Where it's decided                                      |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
-| The `cards.toml` schema in full                                                                                                                                                                                                      | Revision of the pixel-hash work ([§9.3](#93-cardstoml)) |
-| `lxx-pixels/1`'s definition, and whether a perceptual binding is added                                                                                                                                                               | The same ([§8.3](#83-bindings))                         |
-| What package file `[expect].sha256` covers for a pack, and the document's key order and TOML serialization, which fix its bytes                                                                                                      | `lxx build` ([§5.1](#51-assemble-pack1))                |
-| The keys of `[build.meta]`: which are the pack's `[meta]`, which order its entries, and whether the pack's work and license come from it                                                                                             | `lxx build` ([§5.1](#51-assemble-pack1))                |
-| The corner mask's antialiasing, the resampling filter and the PNG compression level `assemble-deck/1` uses. lxx pins Pillow exactly. What `[expect].sha256` covers if two machines ever write different bytes is left until one does | `lxx build` ([§5.2](#52-assemble-deck1))                |
-| The provenance record                                                                                                                                                                                                                | `lxx build` ([§11](#11-building))                       |
-| Whether `plain/1` keeps or removes a leading byte order mark                                                                                                                                                                         | `plain/1` ([§8.1](#81-extractors))                      |
-| Which Unicode version `nfc` and the whitespace definition follow. lxx's Python 3.14 has Unicode 16.0, and Python 3.15 has 17.0                                                                                                       | This document ([§8.2](#82-normalizations))              |
-| Whether `[output].identifier` must be a qualified identifier with a type segment matching `kind`                                                                                                                                     | This document ([§3.3](#33-output))                      |
-| Whether a recipe zip needs DECK.md's rule of a stored `mimetype` entry first. If it's adopted, recipes already published keep their bytes                                                                                            | specifications ([§10](#10-the-recipe-package))          |
-| The catalog entry's version string (`<output version>-<release>` or otherwise)                                                                                                                                                       | reliquary ([§1.1](#11-scope-and-design-goals))          |
+| Question                                                                                                                                                                                                                             | Where it's decided                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
+| Whether a perceptual binding is added                                                                                                                                                                                                | Its own revision ([§8.3](#83-bindings))        |
+| What package file `[expect].sha256` covers for a pack, and the document's key order and TOML serialization, which fix its bytes                                                                                                      | `lxx build` ([§5.1](#51-assemble-pack1))       |
+| The keys of `[build.meta]`: which are the pack's `[meta]`, which order its entries, and whether the pack's work and license come from it                                                                                             | `lxx build` ([§5.1](#51-assemble-pack1))       |
+| The corner mask's antialiasing, the resampling filter and the PNG compression level `assemble-deck/1` uses. lxx pins Pillow exactly. What `[expect].sha256` covers if two machines ever write different bytes is left until one does | `lxx build` ([§5.2](#52-assemble-deck1))       |
+| The provenance record                                                                                                                                                                                                                | `lxx build` ([§11](#11-building))              |
+| Whether `plain/1` keeps or removes a leading byte order mark                                                                                                                                                                         | `plain/1` ([§8.1](#81-extractors))             |
+| Which Unicode version `nfc` and the whitespace definition follow. lxx's Python 3.14 has Unicode 16.0, and Python 3.15 has 17.0                                                                                                       | This document ([§8.2](#82-normalizations))     |
+| Whether `[output].identifier` must be a qualified identifier with a type segment matching `kind`                                                                                                                                     | This document ([§3.3](#33-output))             |
+| Whether a recipe zip needs DECK.md's rule of a stored `mimetype` entry first. If it's adopted, recipes already published keep their bytes                                                                                            | specifications ([§10](#10-the-recipe-package)) |
+| The catalog entry's version string (`<output version>-<release>` or otherwise)                                                                                                                                                       | reliquary ([§1.1](#11-scope-and-design-goals)) |
 
 ## Appendix B: Examples
 
@@ -827,12 +865,12 @@ Its `cards.toml`:
 corner_radius = 50
 
 [[card]]
-path = "major_arcana/00"
+ref = "major_arcana.00"
 pixels = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 mask = [-2, 1, 1503, 2712]
 
-[[card]]
-path = "card_backs/default"
+[[back]]
+design = "default"
 pixels = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 mask = [-1, 0, 1502, 2710]
 ```

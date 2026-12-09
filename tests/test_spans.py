@@ -5,7 +5,7 @@ from esoterica_corpus.input import InputText
 from esoterica_corpus.manifest import Mapping
 from esoterica_corpus.records import Consumed, Entry, Record
 
-from lxx.spans import SpanError, SpanParser, digest
+from lxx.esoterica.spans import SpanError, SpanParser, digest
 
 LINES = ["THE FIRST CARD", "", "One paragraph.", "", "Another.", "", "A caption."]
 TEXT = InputText(LINES)
