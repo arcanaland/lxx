@@ -41,10 +41,42 @@ def find_cards(cards: CardList, directory: Path, index: Index | None = None) -> 
         index.refresh(directory)
     missing = [entry for i, entry in enumerate(entries) if i not in found]
     if missing:
-        raise CardNotFound(
-            "\n".join(
-                f"{entry.label}: no image in the input directory has pixels {entry.pixels}"
-                for entry in missing
-            )
-        )
+        raise _not_found(missing)
     return [Found(entry, found[i]) for i, entry in enumerate(entries)]
+
+
+def check_present(cards: CardList, directory: Path, index: Index) -> None:
+    """Fail, naming every entry, unless each has an indexed image under `directory`
+
+    Nothing is decoded, so a whole deck is checked before any of it is built. If any entry isn't
+    in the index, the directory is rescanned, once, and looked up again.
+    """
+    missing = [entry for entry in cards.entries() if not index.has(entry.pixels, directory)]
+    if missing:
+        index.refresh(directory)
+        missing = [entry for entry in missing if not index.has(entry.pixels, directory)]
+    if missing:
+        raise _not_found(missing)
+
+
+def pixels_of(entry: ExactEntry, directory: Path, index: Index) -> RGBA:
+    """One entry's pixels, decoded and checked against its hash
+
+    A file that changed since it was indexed is found again after one rescan.
+    """
+    rgba = index.lookup(entry.pixels, directory)
+    if rgba is None:
+        index.refresh(directory)
+        rgba = index.lookup(entry.pixels, directory)
+    if rgba is None:
+        raise _not_found([entry])
+    return rgba
+
+
+def _not_found(missing: list[ExactEntry]) -> CardNotFound:
+    return CardNotFound(
+        "\n".join(
+            f"{entry.label}: no image in the input directory has pixels {entry.pixels}"
+            for entry in missing
+        )
+    )

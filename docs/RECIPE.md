@@ -368,7 +368,13 @@ An entry keeps its source image's alpha. An entry without `corner_radius` whose 
 
 The mask's bounds and the crop are in pixel edges of the rotated source image: pixel (i, j) spans [i, i+1] × [j, j+1].
 
-**Pending.** The mask's antialiasing, the resampling filter and the PNG encoding, which fix the deck's bytes ([Appendix A](#appendix-a-open-questions)).
+**Scaling.** An entry `w` pixels wide and `h` tall is scaled to height `H` and width `w·H/h` rounded half up, and at least 1. An entry already `H` tall is written unscaled. Scaling uses a Lanczos filter over alpha-premultiplied color, so a transparent pixel's color never bleeds into the visible ones beside it.
+
+**The PNG.** Every image is an 8-bit RGBA PNG, opaque or not, at zlib compression level 9, with no chunks but `IHDR`, `IDAT` and `IEND`.
+
+**The package.** A deck's package file is a `.tarotdeck` container (DECK.md §2.4). It holds the manifest as `deck.toml`, each of `[build.deck].files` at its included path, and each image at `h<height>/<asset path>.png`. A file in `files` MUST NOT be `deck.toml` or `mimetype`, lie under an `h<height>/` the build writes, or be listed twice. The container is a zip built by the recipe package's rule ([§10](#10-the-recipe-package)), except that its first entry is `mimetype`, holding `application/vnd.arcana-land.tarotdeck+zip`, before the rest in sorted order.
+
+The mask's antialiasing, the filter's exact weights and the PNG encoder are lxx's, which pins its image library exactly and tests each against fixed hashes.
 
 #### 5.2.1 `[build.deck]`
 
@@ -400,10 +406,10 @@ An entry's identity, its kind and key ([§9.3](#93-cardstoml)), MUST NOT appear 
 
 `[expect]` is OPTIONAL. It states what the build produces, and a builder MUST fail a build that doesn't match.
 
-| Key           | Type        | Meaning                            |
-| ------------- | ----------- | ---------------------------------- |
-| `sha256`      | sha256      | The hash of the built package file |
-| any other key | integer ≥ 0 | A count of something in the output |
+| Key           | Type        | Meaning                                                                                       |
+| ------------- | ----------- | --------------------------------------------------------------------------------------------- |
+| `sha256`      | sha256      | The hash of the built package file: for a deck, its `.tarotdeck` ([§5.2](#52-assemble-deck1)) |
+| any other key | integer ≥ 0 | A count of something in the output                                                            |
 
 **Counts for a deck** are `cards` and `backs`. A deck recipe MUST NOT use any other count key.
 
@@ -461,7 +467,7 @@ These are every term format 1 defines. A builder MUST refuse a term it doesn't k
 | `[[build.images]].binding` | `lxx-pixels/1`    | Defined, [§8.3](#83-bindings)           |
 | `[[build.text]].parser`    | `spans/1`         | Defined, [§8.4](#84-parsers)            |
 | `[build].method`           | `assemble-pack/1` | **Pending**, [§5.1](#51-assemble-pack1) |
-| `[build].method`           | `assemble-deck/1` | **Pending**, [§5.2](#52-assemble-deck1) |
+| `[build].method`           | `assemble-deck/1` | Defined, [§5.2](#52-assemble-deck1)     |
 
 A recipe MAY name a Pending term. A builder that doesn't yet implement a term MUST refuse to build with it.
 
@@ -621,7 +627,7 @@ A builder builds a recipe in this order:
 
 A failure anywhere stops the build, and the builder writes no package.
 
-**Pending.** The provenance record: which inputs (by hash), terms, hatches and tool versions it lists.
+**The provenance record** is written beside the package. It lists the recipe's identifier, release and recipe package hash ([§10](#10-the-recipe-package)), the output's identifier, version and package hash, the builder's version and those of the libraries that fix the output's bytes, the build method, the settings that fix the bytes, and each entry by its kind, key, input, binding and binding hash. It names no path, file name, time or host, so two builds of one recipe write the same record. lxx writes it as `<slug>.provenance.toml`.
 
 ## 12. Linting (Informative)
 
@@ -649,18 +655,18 @@ The checks that keep text out apply only to recipes with a `build-local` input, 
 
 ## Appendix A: Open Questions
 
-| Question                                                                                                                                                                                                                             | Where it's decided                             |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
-| Whether a perceptual binding is added                                                                                                                                                                                                | Its own revision ([§8.3](#83-bindings))        |
-| What package file `[expect].sha256` covers for a pack, and the document's key order and TOML serialization, which fix its bytes                                                                                                      | `lxx build` ([§5.1](#51-assemble-pack1))       |
-| The keys of `[build.meta]`: which are the pack's `[meta]`, which order its entries, and whether the pack's work and license come from it                                                                                             | `lxx build` ([§5.1](#51-assemble-pack1))       |
-| The corner mask's antialiasing, the resampling filter and the PNG compression level `assemble-deck/1` uses. lxx pins Pillow exactly. What `[expect].sha256` covers if two machines ever write different bytes is left until one does | `lxx build` ([§5.2](#52-assemble-deck1))       |
-| The provenance record                                                                                                                                                                                                                | `lxx build` ([§11](#11-building))              |
-| Whether `plain/1` keeps or removes a leading byte order mark                                                                                                                                                                         | `plain/1` ([§8.1](#81-extractors))             |
-| Which Unicode version `nfc` and the whitespace definition follow. lxx's Python 3.14 has Unicode 16.0, and Python 3.15 has 17.0                                                                                                       | This document ([§8.2](#82-normalizations))     |
-| Whether `[output].identifier` must be a qualified identifier with a type segment matching `kind`                                                                                                                                     | This document ([§3.3](#33-output))             |
-| Whether a recipe zip needs DECK.md's rule of a stored `mimetype` entry first. If it's adopted, recipes already published keep their bytes                                                                                            | specifications ([§10](#10-the-recipe-package)) |
-| The catalog entry's version string (`<output version>-<release>` or otherwise)                                                                                                                                                       | reliquary ([§1.1](#11-scope-and-design-goals)) |
+| Question                                                                                                                                                    | Where it's decided                             |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| Whether a perceptual binding is added                                                                                                                       | Its own revision ([§8.3](#83-bindings))        |
+| What package file `[expect].sha256` covers for a pack, and the document's key order and TOML serialization, which fix its bytes                             | `lxx build` ([§5.1](#51-assemble-pack1))       |
+| The keys of `[build.meta]`: which are the pack's `[meta]`, which order its entries, and whether the pack's work and license come from it                    | `lxx build` ([§5.1](#51-assemble-pack1))       |
+| What `[expect].sha256` covers if two machines ever write different bytes for one deck. lxx pins its image library exactly, so this is left until it happens | `lxx build` ([§5.2](#52-assemble-deck1))       |
+| What a pack's provenance record adds for its texts and hatches                                                                                              | `lxx build` ([§11](#11-building))              |
+| Whether `plain/1` keeps or removes a leading byte order mark                                                                                                | `plain/1` ([§8.1](#81-extractors))             |
+| Which Unicode version `nfc` and the whitespace definition follow. lxx's Python 3.14 has Unicode 16.0, and Python 3.15 has 17.0                              | This document ([§8.2](#82-normalizations))     |
+| Whether `[output].identifier` must be a qualified identifier with a type segment matching `kind`                                                            | This document ([§3.3](#33-output))             |
+| Whether a recipe zip needs DECK.md's rule of a stored `mimetype` entry first. If it's adopted, recipes already published keep their bytes                   | specifications ([§10](#10-the-recipe-package)) |
+| The catalog entry's version string (`<output version>-<release>` or otherwise)                                                                              | reliquary ([§1.1](#11-scope-and-design-goals)) |
 
 ## Appendix B: Examples
 

@@ -13,10 +13,12 @@ SRC = Path(__file__).parent.parent / "src" / "lxx"
 ALLOWED: dict[str, set[str]] = {
     "images": {"images"},
     "arcana": set(),
-    "recipes": {"recipes", "arcana", "images.geometry", "images.hashes"},
+    "archive": set(),
+    "recipes": {"recipes", "arcana", "archive", "images.geometry", "images.hashes"},
     "inputs": {"inputs", "images"},
     "esoterica": {"esoterica", "recipes"},
-    "decks": {"decks", "recipes", "images", "inputs", "arcana"},
+    "decks": {"decks", "recipes", "images", "inputs", "arcana", "archive"},
+    "cli": {"images", "arcana", "archive", "recipes", "inputs", "esoterica", "decks"},
 }
 
 
@@ -65,3 +67,11 @@ def test_only_one_module_imports_libarcana() -> None:
 def test_only_the_store_imports_sqlite() -> None:
     importers = {p.relative_to(SRC) for p in MODULES if "sqlite3" in _imports(p)}
     assert importers == {Path("inputs/store.py")}
+
+
+def test_only_the_cli_knows_the_terminal() -> None:
+    terminal = {"cyclopts", "rich"}
+    importers = {
+        p.relative_to(SRC) for p in MODULES if {m.split(".")[0] for m in _imports(p)} & terminal
+    }
+    assert importers == {Path("cli.py")}

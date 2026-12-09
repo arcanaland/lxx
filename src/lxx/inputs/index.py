@@ -138,6 +138,10 @@ class Index:
         """The base names of the indexed files"""
         return self._store.basenames(resolve(directory))
 
+    def has(self, pixels: PixelHash, directory: Path) -> bool:
+        """Whether an indexed image in a dir has this pixel hash, without decoding it"""
+        return bool(self._store.with_pixels(pixels, resolve(directory)))
+
     def lookup(self, pixels: PixelHash, directory: Path) -> RGBA | None:
         """Lookup an image by its pixel hash"""
         for path in map(Path, self._store.with_pixels(pixels, resolve(directory))):

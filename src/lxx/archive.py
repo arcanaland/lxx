@@ -1,0 +1,48 @@
+"""Byte-reproducible zip archives
+
+Every entry is stored, not deflated: deflate's output varies across implementations and
+versions, and a published hash has to hold on every machine.
+"""
+
+from __future__ import annotations
+
+import shutil
+import zipfile
+from collections.abc import Iterable
+from pathlib import Path
+from typing import BinaryIO, Final
+
+DECK_MIMETYPE: Final = "application/vnd.arcana-land.tarotdeck+zip"
+
+type Source = Path | bytes
+
+_EPOCH: Final = (1980, 1, 1, 0, 0, 0)
+_REGULAR_0644: Final = 0o100644 << 16
+_UNIX: Final = 3
+_CHUNK: Final = 1 << 20
+
+
+def stored_zip(entries: Iterable[tuple[str, Source]], out: BinaryIO) -> None:
+    """Write `entries`, in the order given, as a zip to a seekable `out`
+
+    Each entry is stored with a fixed time and mode, no extra field and no comment.
+    """
+    seen: set[str] = set()
+    with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_STORED) as archive:
+        for name, source in entries:
+            if name in seen:
+                raise ValueError("an entry name repeats")
+            seen.add(name)
+
+            info = zipfile.ZipInfo(name, date_time=_EPOCH)
+            info.compress_type = zipfile.ZIP_STORED
+            info.create_system = _UNIX
+            info.external_attr = _REGULAR_0644
+
+            if isinstance(source, bytes):
+                archive.writestr(info, source)
+                continue
+
+            info.file_size = source.stat().st_size
+            with source.open("rb") as src, archive.open(info, "w") as dst:
+                shutil.copyfileobj(src, dst, _CHUNK)
