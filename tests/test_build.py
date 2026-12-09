@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import shutil
+import time
 import tomllib
 import zipfile
 from pathlib import Path
@@ -16,7 +17,7 @@ from PIL import Image
 from recipes import RecipeFixture, put, remove
 
 from lxx.archive import DECK_MIMETYPE
-from lxx.decks.build import BuildError, Built, Step, UnknownInput, build_deck
+from lxx.decks.build import BuildError, Built, Step, UnknownInput, as_finished, build_deck
 from lxx.decks.find import CardNotFound
 from lxx.recipes.load import load
 
@@ -137,9 +138,41 @@ def test_worker_processes_write_the_same_bytes(
         "indexing",
         "writing",
         "packing",
-        "hashing",
     ]
     assert {step.label for step in steps} == {"", "card major_arcana.00", "back default"}
+
+
+def _wait_for_go(item: tuple[str, Path]) -> str:
+    """A worker: "slow" waits for the consumer's signal, so it can only finish second"""
+    name, go = item
+    if name == "slow":
+        deadline = time.monotonic() + 10
+        while not go.exists():
+            if time.monotonic() > deadline:
+                return "timed out"
+            time.sleep(0.01)
+    return name
+
+
+def test_results_arrive_as_each_job_finishes(tmp_path: Path) -> None:
+    # Each result is yielded while other jobs are still running, so progress moves during
+    # the writing and not all at once at its end
+    go = tmp_path / "go"
+    seen = []
+    for (name, _), result in as_finished(_wait_for_go, [("slow", go), ("fast", go)], 2):
+        seen.append(result)
+        if name == "fast":
+            go.touch()
+    assert seen == ["fast", "slow"]
+
+
+def test_the_first_failure_is_raised(tmp_path: Path) -> None:
+    with pytest.raises(ZeroDivisionError):
+        list(as_finished(_reciprocal, [1, 0, 2], 2))
+
+
+def _reciprocal(n: int) -> float:
+    return 1 / n
 
 
 def test_a_scan_changed_since_it_was_indexed_is_found_again(
@@ -313,6 +346,14 @@ def test_a_given_input_replaces_the_input_directory(
     s.scans.rename(moved)
     monkeypatch.setenv("LXX_INPUT_DIR", str(tmp_path / "cache"))
     assert _build(s, scans=moved).sha256 == PINNED
+
+
+def test_input_dir_replaces_the_variable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = setup(tmp_path, monkeypatch)
+    monkeypatch.setenv("LXX_INPUT_DIR", str(tmp_path / "cache"))
+    assert build_deck(load(s.recipe), s.out, input_dir=s.scans).sha256 == PINNED
 
 
 def test_a_missing_card_is_named_by_kind_and_key(

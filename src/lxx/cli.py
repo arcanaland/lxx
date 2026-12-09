@@ -19,12 +19,13 @@ import cyclopts
 from cyclopts.validators import Number
 from rich.console import Console
 from rich.progress import BarColumn, Progress, TaskID, TextColumn, TimeElapsedColumn
-from rich.table import Table
+from rich.text import Text
 
 from lxx.decks.build import BuildError, Built, Phase, Step, UnknownInput, build_deck
 from lxx.decks.cut import TransformError
 from lxx.inputs.directory import InputError
-from lxx.recipes.load import load
+from lxx.recipes.build import AssembleDeck, Encoding, PngEncoding, WebpEncoding
+from lxx.recipes.load import Loaded, load
 from lxx.recipes.package import PackageError
 from lxx.recipes.toml import RecipeError
 
@@ -40,7 +41,6 @@ _UNITS: Final[dict[Phase, str]] = {
     "indexing": "files",
     "writing": "images",
     "packing": "MiB",
-    "hashing": "MiB",
 }
 
 app = cyclopts.App(name="lxx", help="Build tarot decks and esoterica packs from recipes.")
@@ -62,6 +62,7 @@ def build(
         list[str] | None,
         cyclopts.Parameter(consume_multiple=False, negative=(), validator=_pairs),
     ] = None,
+    input_dir: Path | None = None,
     out: Path = Path("dist"),
     jobs: Annotated[int | None, cyclopts.Parameter(validator=Number(gte=1))] = None,
     quiet: Annotated[bool, cyclopts.Parameter(negative=())] = False,
@@ -73,7 +74,11 @@ def build(
     recipe
         The recipe directory, holding arcana-build.toml.
     input
-        NAME=PATH: find input NAME's images under PATH instead of $LXX_INPUT_DIR. Repeatable.
+        NAME=PATH: find input NAME's images under PATH instead of the input directory.
+        Repeatable.
+    input_dir
+        Where the recipe's build-local inputs are found. Defaults to $LXX_INPUT_DIR, which keeps
+        the path out of a CI workflow and its logs.
     out
         Where the deck, its .tarotdeck and its provenance are written.
     jobs
@@ -86,7 +91,16 @@ def build(
         name, _, path = value.partition("=")
         inputs[name] = Path(path)
     workers = jobs if jobs is not None else os.process_cpu_count() or 1
-    return run(recipe, inputs, out, Console(stderr=True), sys.stdout, jobs=workers, quiet=quiet)
+    return run(
+        recipe,
+        inputs,
+        out,
+        Console(stderr=True),
+        sys.stdout,
+        jobs=workers,
+        quiet=quiet,
+        input_dir=input_dir,
+    )
 
 
 def run(
@@ -99,6 +113,7 @@ def run(
     jobs: int = 1,
     quiet: bool = False,
     clock: Callable[[], float] = time.monotonic,
+    input_dir: Path | None = None,
 ) -> int:
     """`lxx build`, given its consoles"""
 
@@ -113,13 +128,16 @@ def run(
             say(str(finding))
         return FAILED
 
+    details = _details(loaded)
     reporter: _Live | _Plain | None = None
     if not quiet:
-        reporter = _Live(err) if err.is_terminal else _Plain(say, clock)
+        reporter = (
+            _Live(err, details, clock) if err.is_terminal else _Plain(say, details, clock)
+        )
     try:
         with reporter if reporter is not None else nullcontext():
             step = reporter.step if reporter is not None else _silent
-            built = build_deck(loaded, out, inputs, step, jobs=jobs)
+            built = build_deck(loaded, out, inputs, step, jobs=jobs, input_dir=input_dir)
     except UnknownInput as exc:
         say(f"error: {exc}")
         return USAGE
@@ -130,32 +148,78 @@ def run(
 
     for warning in built.warnings:
         say(f"warning: {warning}")
-    if err.is_terminal and not quiet:
-        err.print(_summary(built))
+    if not quiet and err.is_terminal:
+        err.print()
+        err.print(_styled(_built(built, out)), soft_wrap=True)
+    elif not quiet:
+        say(_built(built, out))
     print(f"{built.sha256}  {built.container.name}", file=stdout)
     return OK
 
 
-def _summary(built: Built) -> Table:
-    table = Table(title=f"Built {built.slug}", show_header=False, title_justify="left")
-    table.add_column(style="bold")
-    table.add_column()
-    table.add_row("cards", str(built.cards))
-    table.add_row("backs", str(built.backs))
-    table.add_row("heights", ", ".join(f"h{h}" for h in built.heights))
-    table.add_row("sha256", built.sha256)
-    for path in (built.container, built.deck, built.provenance):
-        table.add_row("wrote", path.name)
-    return table
-
-
 # ---------------------------------------------------------------------------
-# Progress
+# Status lines
 # ---------------------------------------------------------------------------
 
+_VERB: Final = 8
+_WHAT: Final = 18
+_DETAIL: Final = 44
 
-def _silent(step: Step) -> None:
-    pass
+_DOING: Final[dict[Phase, str]] = {
+    "indexing": "Indexing",
+    "writing": "Writing",
+    "packing": "Packing",
+}
+_DONE: Final[dict[Phase, str]] = {
+    "indexing": "Indexed",
+    "writing": "Wrote",
+    "packing": "Packed",
+}
+
+
+def _status(verb: str, what: str, detail: str = "", elapsed: str = "") -> str:
+    """One aligned line: the verb right-aligned, as cargo and uv do"""
+    line = f"{verb:>{_VERB}} {what}"
+    if detail or elapsed:
+        line = f"{line:<{_VERB + 1 + _WHAT}} {detail}"
+    if elapsed:
+        line = f"{line:<{_VERB + 2 + _WHAT + _DETAIL}} {elapsed:>6}"
+    return line.rstrip()
+
+
+def _styled(line: str) -> Text:
+    """A status line with its verb in bold green. Rich honours NO_COLOR."""
+    text = Text(line)
+    text.stylize("bold green", 0, _VERB)
+    return text
+
+
+def _details(loaded: Loaded) -> dict[Phase, str]:
+    """What a finished phase's line says beside its count, from the recipe"""
+    slug = loaded.recipe.recipe.slug
+    out: dict[Phase, str] = {"packing": f"{slug}.tarotdeck"}
+    build = loaded.recipe.build
+    if isinstance(build, AssembleDeck):
+        entries = sum(len(loaded.cards[s.input].entries()) for s in build.images)
+        heights = " ".join(f"h{h}" for h in build.deck.heights)
+        out["writing"] = f"{entries} entries × {heights}, {_encoding(build.deck.encoding)}"
+    return out
+
+
+def _encoding(encoding: Encoding) -> str:
+    match encoding:
+        case PngEncoding():
+            return f"png level {encoding.level}"
+        case WebpEncoding(lossless=True):
+            return "webp lossless"
+        case WebpEncoding():
+            return f"webp q{encoding.quality}"
+
+
+def _built(built: Built, out: Path) -> str:
+    backs = "1 back" if built.backs == 1 else f"{built.backs} backs"
+    cards = "1 card" if built.cards == 1 else f"{built.cards} cards"
+    return _status("Built", built.slug, f"{cards}, {backs}  →  {out.as_posix().rstrip('/')}/")
 
 
 def _amount(phase: Phase, n: int) -> str:
@@ -167,20 +231,44 @@ def _count(step: Step) -> str:
     return f"{done}/{total} {_UNITS[step.phase]}"
 
 
-class _Live:
-    """A terminal's display: a line per phase, each kept when it ends"""
+def _finished(step: Step, details: dict[Phase, str], seconds: float) -> str:
+    what = f"{_amount(step.phase, step.total)} {_UNITS[step.phase]}"
+    return _status(_DONE[step.phase], what, details.get(step.phase, ""), _elapsed(seconds))
 
-    def __init__(self, console: Console) -> None:
+
+def _elapsed(seconds: float) -> str:
+    if seconds < 60:
+        return f"{seconds:.1f}s"
+    minutes, rest = divmod(round(seconds), 60)
+    return f"{minutes}m {rest:02d}s"
+
+
+# ---------------------------------------------------------------------------
+# Progress
+# ---------------------------------------------------------------------------
+
+
+def _silent(step: Step) -> None:
+    pass
+
+
+class _Live:
+    """A terminal: a bar while a phase runs, replaced by its status line when it ends"""
+
+    def __init__(
+        self, console: Console, details: dict[Phase, str], clock: Callable[[], float]
+    ) -> None:
+        self._console, self._details, self._clock = console, details, clock
         self._progress = Progress(
             TextColumn("{task.description}"),
-            BarColumn(),
+            BarColumn(bar_width=30),
             TextColumn("{task.fields[count]}"),
             TimeElapsedColumn(),
             console=console,
+            transient=True,
         )
         self._task: TaskID | None = None
-        self._phase: Phase | None = None
-        self._ended = False
+        self._started = 0.0
 
     def __enter__(self) -> Self:
         self._progress.start()
@@ -190,13 +278,13 @@ class _Live:
         self._progress.stop()
 
     def step(self, step: Step) -> None:
-        if self._task is None or step.phase != self._phase or self._ended:
-            self._task = self._progress.add_task(step.phase, count="")
-            self._phase, self._ended = step.phase, False
-        label = f"{step.phase} {step.label}" if step.label else step.phase
+        if self._task is None:
+            self._task = self._progress.add_task("", count="")
+            self._started = self._clock()
+        verb = f"{_DOING[step.phase]:>{_VERB}}"
         self._progress.update(
             self._task,
-            description=label,
+            description=f"{verb} {step.label}" if step.label else verb,
             completed=step.done,
             total=step.total or None,
             count=_count(step),
@@ -204,16 +292,22 @@ class _Live:
             refresh=bool(step.label),
         )
         if step.done >= step.total:
-            self._progress.update(self._task, description=step.phase)
-            self._progress.stop_task(self._task)
-            self._ended = True
+            self._progress.remove_task(self._task)
+            self._task = None
+            line = _finished(step, self._details, self._clock() - self._started)
+            self._console.print(_styled(line), soft_wrap=True)
 
 
 class _Plain:
-    """Lines for a log: a phase's start and end, and its count every `HEARTBEAT` seconds"""
+    """Lines for a log: a phase's start, its count every `HEARTBEAT` seconds, and its end"""
 
-    def __init__(self, say: Callable[[str], None], clock: Callable[[], float]) -> None:
-        self._say, self._clock = say, clock
+    def __init__(
+        self,
+        say: Callable[[str], None],
+        details: dict[Phase, str],
+        clock: Callable[[], float],
+    ) -> None:
+        self._say, self._details, self._clock = say, details, clock
         self._phase: Phase | None = None
         self._ended = True
         self._started = self._last = 0.0
@@ -229,17 +323,11 @@ class _Plain:
         if step.phase != self._phase or self._ended:
             self._phase, self._ended = step.phase, False
             self._started = self._last = now
-            self._say(f"{step.phase}: {_amount(step.phase, step.total)} {_UNITS[step.phase]}")
+            what = f"{_amount(step.phase, step.total)} {_UNITS[step.phase]}"
+            self._say(_status(_DOING[step.phase], what))
         elif now - self._last >= HEARTBEAT and step.done < step.total:
             self._last = now
-            self._say(f"{step.phase}: {_count(step)}")
+            self._say(_status(_DOING[step.phase], _count(step)))
         if step.done >= step.total:
             self._ended = True
-            self._say(f"{step.phase}: done in {_elapsed(now - self._started)}")
-
-
-def _elapsed(seconds: float) -> str:
-    if seconds < 60:
-        return f"{seconds:.1f}s"
-    minutes, rest = divmod(round(seconds), 60)
-    return f"{minutes}m {rest:02d}s"
+            self._say(_finished(step, self._details, now - self._started))

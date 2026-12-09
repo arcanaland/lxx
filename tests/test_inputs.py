@@ -63,7 +63,7 @@ def card_list(*seeds: int) -> CardList:
 
 @pytest.mark.parametrize("env", [{}, {"LXX_INPUT_DIR": ""}])
 def test_the_root_has_no_default(env: dict[str, str]) -> None:
-    with pytest.raises(InputError, match="LXX_INPUT_DIR"):
+    with pytest.raises(InputError, match=r"pass --input-dir or set \$LXX_INPUT_DIR"):
         root(env)
 
 

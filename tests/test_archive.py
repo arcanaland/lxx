@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from lxx.archive import DECK_MIMETYPE, stored_zip
+from lxx.archive import DECK_MIMETYPE, stored_size, stored_zip
 from lxx.recipes.package import PackageError, entries, package
 
 
@@ -102,3 +102,16 @@ def test_a_copy_packs_the_same(tmp_path: Path) -> None:
     recipe = _tree(tmp_path / "r", FILES)
     shutil.copytree(recipe, tmp_path / "copy")
     assert package(recipe) == package(tmp_path / "copy")
+
+
+def test_the_size_is_known_before_writing(tmp_path: Path) -> None:
+    (tmp_path / "card.png").write_bytes(b"x" * 1000)
+    items: list[tuple[str, Path | bytes]] = [
+        ("mimetype", DECK_MIMETYPE.encode()),
+        ("h60/major_arcana/00.png", tmp_path / "card.png"),
+        ("café.md", b"a non-ASCII name"),
+        ("empty", b""),
+    ]
+    sizes = [(n, len(s) if isinstance(s, bytes) else s.stat().st_size) for n, s in items]
+    assert stored_size(sizes) == len(_zip(items))
+    assert stored_size([]) == len(_zip([]))

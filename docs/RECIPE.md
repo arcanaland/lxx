@@ -236,7 +236,7 @@ Something the builder itself should provide, such as a work they own. Its identi
 
 `accepted` has at least one entry, except on an image input, where a builder MUST refuse it.
 
-lxx looks for build-local files under the `$LXX_INPUT_DIR` directory named by or under the path given for one input with `lxx build --input NAME=PATH`. A builder MUST NOT open an archive to find a build-local file. A builder MUST NOT record a path or a file name for a build-local file in anything it writes.
+lxx looks for build-local files under its input directory, given by `lxx build --input-dir DIR` or else by `$LXX_INPUT_DIR`, or under the path given for one input with `--input NAME=PATH`. A builder MUST NOT open an archive to find a build-local file. A builder MUST NOT record a path or a file name for a build-local file in anything it writes.
 
 **A text input or an unread input** is one file. A builder finds it among the files it was given by a hash in `accepted`. For a text input, the builder checks it by its canonical text ([§5.1.1](#511-buildtext)), and each `accepted` entry MUST yield the same canonical text. A builder MAY accept a file given by path that isn't in `accepted` if it yields the canonical text, and records in the build's provenance that the file wasn't listed. An unread input is checked by the hashes in `accepted` alone.
 
@@ -462,7 +462,7 @@ A builder runs each command with `sh -c`, in a scratch directory, with this envi
 | `LXX_WORK_DIR`   | no      | yes   | A directory containing every verified input        |
 | `LXX_OUT_DIR`    | no      | yes   | The directory the command writes the package to    |
 
-A command MUST NOT be given `$LXX_INPUT_DIR` or the location of any file other than its own inputs.
+A command MUST NOT be given the input directory or the location of any file other than its own inputs.
 
 In `$LXX_WORK_DIR`, a build-local image input ([§4.3](#43-build-local)) is a directory named after the input, holding each entry at its asset path ([§9.3](#93-cardstoml)) as `<asset path>.png` (e.g., `scans/major_arcana/00.png`, `scans/card_backs/classic.png`). Each is the entry's decoded source pixels, before any transform, re-encoded losslessly as PNG, so a hatch never sees the builder's file names or metadata.
 
@@ -663,7 +663,7 @@ A failure anywhere stops the build, and the builder writes no package.
 | A file that isn't TOML, which lint can't check for text                                                | warning                         | recipes with a `build-local` input |
 | A string equal to the base name of a file in lxx's input index                                         | error, skipped without an index | recipes with a `build-local` input |
 
-The base-name check needs the index lxx keeps of files under `$LXX_INPUT_DIR`. Without one, lint says that it skipped the check.
+The base-name check needs the index lxx keeps of files under the input directory (`--input-dir` or `$LXX_INPUT_DIR`). Without one, lint says that it skipped the check.
 
 Each finding is one line: the level, the file, the TOML key path and a message. **A finding never quotes a value from the recipe**, so a CI log can't carry text from the work. A key that might be prose is shown as `"…"`.
 

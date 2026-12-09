@@ -21,6 +21,23 @@ _REGULAR_0644: Final = 0o100644 << 16
 _UNIX: Final = 3
 _CHUNK: Final = 1 << 20
 
+# The fixed parts of a zip with no extra fields and no comments
+_LOCAL_HEADER: Final = 30
+_CENTRAL_HEADER: Final = 46
+_END_RECORD: Final = 22
+
+
+def stored_size(entries: Iterable[tuple[str, int]]) -> int:
+    """The size of the zip `stored_zip` writes for entries of these names and content sizes
+
+    Exact below zip64's limits of 4 GiB and 65,535 entries.
+    """
+    total = _END_RECORD
+    for name, size in entries:
+        named = len(name.encode())
+        total += _LOCAL_HEADER + named + size + _CENTRAL_HEADER + named
+    return total
+
 
 def _unreported(written: int) -> None:
     pass

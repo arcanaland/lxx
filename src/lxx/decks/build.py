@@ -13,12 +13,12 @@ import os
 import shutil
 import tempfile
 from collections.abc import Callable, Iterator, Mapping
-from concurrent.futures import FIRST_EXCEPTION, Future, ProcessPoolExecutor, wait
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Final, Literal
 
-from lxx.archive import DECK_MIMETYPE, stored_zip
+from lxx.archive import DECK_MIMETYPE, stored_size, stored_zip
 from lxx.decks import provenance
 from lxx.decks.cut import apply
 from lxx.decks.find import check_present, pixels_of
@@ -45,14 +45,15 @@ MANIFEST: Final = "deck.toml"
 MIMETYPE_ENTRY: Final = "mimetype"
 _CHUNK: Final = 1 << 20
 
-type Phase = Literal["indexing", "writing", "packing", "hashing"]
+type Phase = Literal["indexing", "writing", "packing"]
 
 
 @dataclass(frozen=True, slots=True)
 class Step:
     """How far a build has got
 
-    `indexing` counts files read, `writing` images written, and `packing` and `hashing` bytes.
+    `indexing` counts files read, `writing` images written, and `packing` the container's
+    bytes: writing it fills the first half, and hashing it the second.
     `label` names the entry just written, by kind and key, and is empty otherwise. No step
     names a file.
     """
@@ -118,21 +119,23 @@ def build_deck(
     progress: Progress = _quiet,
     index: Index | None = None,
     jobs: int = 1,
+    input_dir: Path | None = None,
 ) -> Built:
     """Build the recipe into `out` as `<slug>/`, `<slug>.tarotdeck` and `<slug>.provenance.toml`
 
-    Entries are decoded, cut, scaled and encoded in `jobs` processes. The build is staged under
-    lxx's cache directory, on a local disk, and moved into `out` once `[expect]` passes. A
-    failure anywhere leaves `out`'s earlier outputs as they were.
+    A build-local input's images are found under its path in `inputs`, else under `input_dir`,
+    else under $LXX_INPUT_DIR. Entries are decoded, cut, scaled and encoded in `jobs` processes.
+    The build is staged under lxx's cache directory, on a local disk, and moved into `out` once
+    `[expect]` passes. A failure anywhere leaves `out`'s earlier outputs as they were.
     """
     if index is None:
         with Index.open() as opened:
-            return build_deck(loaded, out, inputs, progress, opened, jobs)
+            return build_deck(loaded, out, inputs, progress, opened, jobs, input_dir)
 
     recipe, given = loaded.recipe, dict(inputs or {})
     method = deck_method(recipe)
     _check_out(loaded.directory, out)
-    directories = _directories(recipe, given)
+    directories = _directories(recipe, given, input_dir)
     _check_files(method)
 
     def indexing(done: int, total: int) -> None:
@@ -152,11 +155,7 @@ def build_deck(
         records = _write_deck(loaded, method, directories, deck, index, progress, jobs)
 
         container = staging / f"{slug}.tarotdeck"
-        entries = list(_container_entries(deck))
-        size = sum(len(s) if isinstance(s, bytes) else s.stat().st_size for _, s in entries)
-        with container.open("wb") as file:
-            stored_zip(entries, file, lambda done: progress(Step("packing", done, size)))
-        sha256 = _sha256(container, progress)
+        sha256 = _pack(_container_entries(deck), container, progress)
 
         cards = sum(len(loaded.cards[s.input].card) for s in method.images)
         backs = sum(len(loaded.cards[s.input].back) for s in method.images)
@@ -200,7 +199,9 @@ def _check_out(recipe: Path, out: Path) -> None:
         )
 
 
-def _directories(recipe: Recipe, given: dict[str, Path]) -> dict[str, Path]:
+def _directories(
+    recipe: Recipe, given: dict[str, Path], input_dir: Path | None
+) -> dict[str, Path]:
     """Where each image set's input is found"""
     local = image_inputs(recipe)
     for name in given:
@@ -216,7 +217,10 @@ def _directories(recipe: Recipe, given: dict[str, Path]) -> dict[str, Path]:
                     f"input {name}: this lxx doesn't build fetched image inputs yet"
                 )
             case BuildLocal():
-                out[name] = resolve(given[name] if name in given else root())
+                if name in given:
+                    out[name] = resolve(given[name])
+                else:
+                    out[name] = resolve(input_dir if input_dir is not None else root())
             case _:
                 # The recipe's rules refuse a vendored image input before a build starts
                 raise BuildError(
@@ -261,23 +265,22 @@ def _write_deck(
         shutil.copyfile(loaded.directory / path, target)
 
     heights = tuple(method.deck.heights)
-    work: list[tuple[_Job, Path]] = []
+    work: list[_Job] = []
     records: list[provenance.Record] = []
     for image_set in method.images:
         directory = directories[image_set.input]
         for entry in loaded.cards[image_set.input].entries():
             candidates = tuple(index.candidates(entry.pixels, directory))
-            job = _Job(entry, candidates, heights, method.deck.encoding, deck)
-            work.append((job, directory))
+            work.append(_Job(entry, directory, candidates, heights, method.deck.encoding, deck))
             records.append(provenance.Record(image_set.input, image_set.binding, entry))
 
     total, done = len(work) * len(heights), 0
     progress(Step("writing", done, total))
-    for (job, directory), stale in _run(work, jobs):
-        index.forget(list(stale.paths))
-        if not stale.written:
+    for job, result in as_finished(_render, work, jobs):
+        index.forget(list(result.paths))
+        if not result.written:
             # Changed since it was indexed: find it again, rescanning once
-            _write_entry(pixels_of(job.entry, directory, index), job)
+            _write_entry(pixels_of(job.entry, job.directory, index), job)
         done += len(heights)
         progress(Step("writing", done, total, job.entry.label))
     return records
@@ -288,6 +291,8 @@ class _Job:
     """One entry to write at every height. It crosses to a worker process."""
 
     entry: ExactEntry
+    directory: Path
+    """Where the entry is found again if its candidates are stale"""
     candidates: tuple[str, ...]
     heights: tuple[int, ...]
     encoding: Encoding
@@ -310,23 +315,24 @@ def _render(job: _Job) -> _Done:
     return _Done(rgba is not None, tuple(stale))
 
 
-def _run(work: list[tuple[_Job, Path]], jobs: int) -> Iterator[tuple[tuple[_Job, Path], _Done]]:
-    """Each job with its result, as each finishes. The first failure stops the rest."""
-    if jobs <= 1 or len(work) <= 1:
-        for item in work:
-            yield item, _render(item[0])
+def as_finished[T, R](
+    function: Callable[[T], R], items: list[T], jobs: int
+) -> Iterator[tuple[T, R]]:
+    """Each item with `function`'s result, as each finishes, in `jobs` worker processes
+
+    With one job, or one item, everything runs here, in order. The first failure is raised
+    and every item not yet started is cancelled.
+    """
+    if jobs <= 1 or len(items) <= 1:
+        for item in items:
+            yield item, function(item)
         return
 
-    with ProcessPoolExecutor(max_workers=min(jobs, len(work))) as pool:
-        pending: dict[Future[_Done], tuple[_Job, Path]] = {
-            pool.submit(_render, job): (job, directory) for job, directory in work
-        }
+    with ProcessPoolExecutor(max_workers=min(jobs, len(items))) as pool:
+        pending = {pool.submit(function, item): item for item in items}
         try:
-            while pending:
-                finished, _ = wait(pending, return_when=FIRST_EXCEPTION)
-                for future in finished:
-                    item = pending.pop(future)
-                    yield item, future.result()
+            for future in as_completed(pending):
+                yield pending.pop(future), future.result()
         finally:
             for future in pending:
                 future.cancel()
@@ -370,15 +376,34 @@ def _container_entries(deck: Path) -> Iterator[tuple[str, Path | bytes]]:
         yield name, deck / name
 
 
-def _sha256(path: Path, progress: Progress) -> str:
+def _pack(
+    entries: Iterator[tuple[str, Path | bytes]], container: Path, progress: Progress
+) -> str:
+    """Write the container and return its sha256, as one phase
+
+    Writing and hashing can't share a pass: the zip writer goes back to fill in each entry's
+    header once its CRC is known.
+    """
+    listed = list(entries)
+    sizes = [(n, len(s) if isinstance(s, bytes) else s.stat().st_size) for n, s in listed]
+    content = sum(size for _, size in sizes)
+    total = stored_size(sizes)
+
+    progress(Step("packing", 0, total))
+    with container.open("wb") as file:
+        stored_zip(
+            listed,
+            file,
+            lambda written: progress(Step("packing", total * written // (2 * content), total)),
+        )
+
     digest = hashlib.sha256()
-    size, done = path.stat().st_size, 0
-    progress(Step("hashing", done, size))
-    with path.open("rb") as file:
+    size, hashed = container.stat().st_size, 0
+    with container.open("rb") as file:
         while chunk := file.read(_CHUNK):
             digest.update(chunk)
-            done += len(chunk)
-            progress(Step("hashing", done, size))
+            hashed += len(chunk)
+            progress(Step("packing", total * (size + hashed) // (2 * size), total))
     return digest.hexdigest()
 
 
