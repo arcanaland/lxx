@@ -16,7 +16,7 @@ from PIL import Image
 from recipes import RecipeFixture, put, remove
 
 from lxx.archive import DECK_MIMETYPE
-from lxx.decks.build import BuildError, Built, UnknownInput, build_deck
+from lxx.decks.build import BuildError, Built, Step, UnknownInput, build_deck
 from lxx.decks.find import CardNotFound
 from lxx.recipes.load import load
 
@@ -24,8 +24,12 @@ from lxx.recipes.load import load
 PINNED = "3396f7f0e1c7f7233f6bbd0894bb0339341e86662ded1689b9ba891e663b62e9"
 
 
-def _build(s: Setup, out: Path | None = None, **inputs: Path) -> Built:
-    return build_deck(load(s.recipe), out or s.out, inputs)
+# The same deck with [build.deck.encoding] format = "webp" and its defaults
+PINNED_WEBP = "02a475741cac3a596d54bc2bece687d04f1b5802566bbf1679cd92f0f57f6fd9"
+
+
+def _build(s: Setup, out: Path | None = None, jobs: int = 1, **inputs: Path) -> Built:
+    return build_deck(load(s.recipe), out or s.out, inputs, jobs=jobs)
 
 
 def _files(directory: Path) -> dict[str, bytes]:
@@ -122,6 +126,84 @@ def test_the_container_bytes_are_pinned(
     assert _build(s).sha256 == PINNED
 
 
+def test_worker_processes_write_the_same_bytes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = setup(tmp_path, monkeypatch)
+    steps: list[Step] = []
+    built = build_deck(load(s.recipe), s.out, progress=steps.append, jobs=2)
+    assert built.sha256 == PINNED
+    assert [step.phase for step in steps if step.done == step.total] == [
+        "indexing",
+        "writing",
+        "packing",
+        "hashing",
+    ]
+    assert {step.label for step in steps} == {"", "card major_arcana.00", "back default"}
+
+
+def test_a_scan_changed_since_it_was_indexed_is_found_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = setup(tmp_path, monkeypatch)
+    _build(s, tmp_path / "first")
+    # Each file now holds the other's pixels, and the index hasn't seen it yet
+    card, back = s.scans / "front-of-the-fool.png", s.scans / "the-back.png"
+    card_bytes, back_bytes = card.read_bytes(), back.read_bytes()
+    card.write_bytes(back_bytes)
+    back.write_bytes(card_bytes)
+    assert _build(s, jobs=2).sha256 == PINNED
+
+
+@pytest.mark.parametrize("ok", [True, False], ids=["built", "failed"])
+def test_no_staging_is_left_behind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ok: bool
+) -> None:
+    patches = () if ok else (put("/expect/cards", 5),)
+    s = setup(tmp_path, monkeypatch, *patches)
+    if ok:
+        _build(s)
+    else:
+        with pytest.raises(BuildError):
+            _build(s)
+    assert list((tmp_path / "cache" / "lxx" / "build").iterdir()) == []
+    assert [p.name for p in s.out.iterdir() if p.name.startswith(".")] == []
+
+
+def test_a_webp_deck(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    s = setup(tmp_path, monkeypatch, put("/build/deck/encoding", {"format": "webp"}))
+    built = _build(s)
+    assert sorted(name for name in _files(built.deck) if name.startswith("h")) == [
+        "h120/card_backs/default.webp",
+        "h120/major_arcana/00.webp",
+        "h60/card_backs/default.webp",
+        "h60/major_arcana/00.webp",
+    ]
+    with Image.open(built.deck / "h60/major_arcana/00.webp") as card:
+        assert (card.format, card.mode, card.size) == ("WEBP", "RGBA", (35, 60))
+    record = tomllib.loads(built.provenance.read_text())
+    assert set(record["tools"]) == {"lxx", "pillow", "numpy", "pillow-webp"}
+    assert record["build"]["encoding"] == {
+        "format": "webp",
+        "lossless": False,
+        "quality": 90,
+        "method": 4,
+    }
+    assert built.sha256 == PINNED_WEBP
+
+
+@pytest.mark.parametrize(
+    "encoding",
+    [{"format": "png", "level": 1}, {"format": "webp", "lossless": True}],
+    ids=["png-level-1", "lossless-webp"],
+)
+def test_the_encoding_changes_the_bytes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, encoding: dict[str, object]
+) -> None:
+    s = setup(tmp_path, monkeypatch, put("/build/deck/encoding", encoding))
+    assert _build(s).sha256 not in (PINNED, PINNED_WEBP)
+
+
 def test_a_matching_expect_sha256_builds_quietly(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -202,7 +284,7 @@ def test_provenance_records_the_build_and_names_no_file(
         "heights": [120, 60],
         "filter": "lanczos",
         "width": "round-half-up",
-        "png-compress-level": 9,
+        "encoding": {"format": "png", "level": 9},
     }
     assert [(e["kind"], e["key"], e["input"]) for e in record["entry"]] == [
         ("card", "major_arcana.00", "scans"),

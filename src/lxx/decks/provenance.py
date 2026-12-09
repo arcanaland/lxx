@@ -14,8 +14,8 @@ from typing import Final
 import tomli_w
 from PIL import features
 
-from lxx.images.scale import COMPRESS_LEVEL, FILTER, WIDTH_RULE
-from lxx.recipes.build import AssembleDeck
+from lxx.images.scale import FILTER, WIDTH_RULE
+from lxx.recipes.build import AssembleDeck, Encoding, PngEncoding, WebpEncoding
 from lxx.recipes.cards import ExactEntry
 from lxx.recipes.manifest import Recipe
 
@@ -31,15 +31,16 @@ class Record:
     entry: ExactEntry
 
 
-def tools() -> dict[str, str]:
+def tools(encoding: Encoding) -> dict[str, str]:
     """The versions that can change a deck's bytes"""
-    return {
-        "lxx": version("lxx"),
-        "pillow": version("pillow"),
-        "numpy": version("numpy"),
-        # Pillow's PNG encoder uses the zlib its wheel bundles, not Python's
-        "pillow-zlib": features.version("zlib") or "unknown",
-    }
+    out = {"lxx": version("lxx"), "pillow": version("pillow"), "numpy": version("numpy")}
+    # Pillow's encoders use the libraries its wheel bundles, not Python's or the system's
+    match encoding:
+        case PngEncoding():
+            out["pillow-zlib"] = features.version("zlib") or "unknown"
+        case WebpEncoding():
+            out["pillow-webp"] = features.version("webp") or "unknown"
+    return out
 
 
 def render(
@@ -62,13 +63,13 @@ def render(
             "version": recipe.output.version,
             "sha256": package_sha256,
         },
-        "tools": tools(),
+        "tools": tools(method.deck.encoding),
         "build": {
             "method": method.method,
             "heights": list(method.deck.heights),
             "filter": FILTER,
             "width": WIDTH_RULE,
-            "png-compress-level": COMPRESS_LEVEL,
+            "encoding": method.deck.encoding.model_dump(),
         },
         "entry": [
             {

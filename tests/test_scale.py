@@ -12,7 +12,7 @@ from images import drawn, opaque
 from PIL import Image
 
 from lxx.images.decode import RGBA
-from lxx.images.scale import UpscaleError, encode_png, scale, scaled_width
+from lxx.images.scale import UpscaleError, encode_png, encode_webp, scale, scaled_width
 
 
 @pytest.mark.parametrize(
@@ -97,3 +97,62 @@ def test_scaled_png_bytes_are_pinned() -> None:
     assert hashlib.sha256(data).hexdigest() == (
         "8bcdddc1e332d34ba49f0ce1fea2213906fd9797e47cbe71a40cac4616643462"
     )
+
+
+def _pinned_input() -> RGBA:
+    rgba = drawn(70, 121, seed=5)
+    rgba[:10, :10, 3] = 0
+    return scale(rgba, 60)
+
+
+def test_png_level_is_the_recipes_choice() -> None:
+    data = encode_png(_pinned_input(), 1)
+    assert hashlib.sha256(data).hexdigest() == (
+        "f262be171fc4a61d6f8963f5e807849465210ff36ec3acec17bd2cfe75090b7a"
+    )
+
+
+def _webp_chunks(data: bytes) -> list[bytes]:
+    assert data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    out: list[bytes] = []
+    at = 12
+    while at < len(data):
+        (length,) = struct.unpack("<I", data[at + 4 : at + 8])
+        out.append(data[at : at + 4])
+        at += 8 + length + (length & 1)
+    return out
+
+
+@pytest.mark.parametrize(
+    ("lossless", "chunks", "sha256"),
+    [
+        (
+            False,
+            [b"VP8X", b"ALPH", b"VP8 "],
+            "eeada6b216497a23b699e6294d6b9cb66d6aad9bce82701a469f9c227c6ab7ae",
+        ),
+        (
+            True,
+            [b"VP8L"],
+            "eab542de6f91fa6b55ddf9c9c79da76b9d47dafa056f9b33796e701e31541223",
+        ),
+    ],
+    ids=["lossy", "lossless"],
+)
+def test_scaled_webp_bytes_are_pinned(lossless: bool, chunks: list[bytes], sha256: str) -> None:
+    # A change here changes every WebP deck's sha256: the settings, or the libwebp that
+    # Pillow bundles. No metadata chunk is ever written.
+    data = encode_webp(_pinned_input(), lossless=lossless, quality=90, method=4)
+    assert _webp_chunks(data) == chunks
+    assert hashlib.sha256(data).hexdigest() == sha256
+
+
+def test_lossless_webp_round_trips() -> None:
+    rgba = drawn(5, 4)
+    data = encode_webp(rgba, lossless=True, quality=90, method=4)
+    with Image.open(io.BytesIO(data)) as decoded:
+        decoded_rgba = np.asarray(decoded.convert("RGBA"))
+    # exact=False lets the encoder change the color of fully transparent pixels
+    visible = rgba[..., 3] > 0
+    assert np.array_equal(decoded_rgba[visible], rgba[visible])
+    assert np.array_equal(decoded_rgba[..., 3], rgba[..., 3])

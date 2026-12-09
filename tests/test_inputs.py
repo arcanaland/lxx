@@ -88,6 +88,24 @@ def test_a_scan_counts_files_and_images(index: Index, inputs: Path) -> None:
     assert (scan.read, scan.decoded, scan.dropped) == (6, 4, 0)
 
 
+def test_a_scan_in_worker_processes_indexes_the_same(tmp_path: Path, inputs: Path) -> None:
+    def scan(jobs: int) -> tuple[RefreshCounts, list[tuple[int, int]], set[str], list[bool]]:
+        calls: list[tuple[int, int]] = []
+        with Index(tmp_path / f"jobs-{jobs}" / "index.sqlite") as fresh:
+            counts = fresh.refresh(
+                inputs, jobs=jobs, progress=lambda done, total: calls.append((done, total))
+            )
+            found = [fresh.has(pixel_hash(drawn(seed=seed)), inputs) for seed in range(1, 5)]
+            return counts, calls, fresh.basenames(inputs), found
+
+    inline, workers = scan(1), scan(3)
+    assert inline == workers
+    counts, calls, _, found = workers
+    assert counts.read == 6
+    assert found == [True, True, True, False]
+    assert calls == [(n, 6) for n in range(7)]
+
+
 def test_the_zip_is_never_opened(index: Index, inputs: Path) -> None:
     index.refresh(inputs)
     with pytest.raises(CardNotFound):

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import shutil
 import zipfile
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import BinaryIO, Final
 
@@ -22,11 +22,21 @@ _UNIX: Final = 3
 _CHUNK: Final = 1 << 20
 
 
-def stored_zip(entries: Iterable[tuple[str, Source]], out: BinaryIO) -> None:
+def _unreported(written: int) -> None:
+    pass
+
+
+def stored_zip(
+    entries: Iterable[tuple[str, Source]],
+    out: BinaryIO,
+    progress: Callable[[int], None] = _unreported,
+) -> None:
     """Write `entries`, in the order given, as a zip to a seekable `out`
 
-    Each entry is stored with a fixed time and mode, no extra field and no comment.
+    Each entry is stored with a fixed time and mode, no extra field and no comment. `progress`
+    is called after each entry with the bytes of content written so far.
     """
+    written = 0
     seen: set[str] = set()
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_STORED) as archive:
         for name, source in entries:
@@ -41,8 +51,10 @@ def stored_zip(entries: Iterable[tuple[str, Source]], out: BinaryIO) -> None:
 
             if isinstance(source, bytes):
                 archive.writestr(info, source)
-                continue
-
-            info.file_size = source.stat().st_size
-            with source.open("rb") as src, archive.open(info, "w") as dst:
-                shutil.copyfileobj(src, dst, _CHUNK)
+                written += len(source)
+            else:
+                info.file_size = source.stat().st_size
+                with source.open("rb") as src, archive.open(info, "w") as dst:
+                    shutil.copyfileobj(src, dst, _CHUNK)
+                written += info.file_size
+            progress(written)

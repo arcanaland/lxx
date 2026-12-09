@@ -103,6 +103,46 @@ def _unique(heights: list[int]) -> list[int]:
     return heights
 
 
+class PngEncoding(Strict):
+    """8-bit RGBA PNG at a zlib level"""
+
+    format: Literal["png"]
+    level: Annotated[int, Field(ge=0, le=9)] = 9
+
+
+class WebpEncoding(Strict):
+    """WebP, lossy or lossless"""
+
+    format: Literal["webp"]
+    lossless: bool = False
+    quality: Annotated[int, Field(ge=0, le=100)] = 90
+    method: Annotated[int, Field(ge=0, le=6)] = 4
+
+
+def _encoding(value: object) -> str | None:
+    format_ = value.get("format") if isinstance(value, dict) else getattr(value, "format", None)
+    return tag(format_) if format_ in ("png", "webp") else None
+
+
+def _known_format(value: object) -> object:
+    # Settles the tag before the union sees it, so a bad format has its own message
+    if isinstance(value, dict) and value.get("format") not in ("png", "webp"):
+        at = ("format",)
+        if "format" not in value:
+            raise fail("required: png or webp", at)
+        raise fail("must be png or webp", at)
+    return value
+
+
+Encoding = Annotated[
+    Annotated[
+        Annotated[PngEncoding, Tag(tag("png"))] | Annotated[WebpEncoding, Tag(tag("webp"))],
+        Discriminator(_encoding),
+    ],
+    BeforeValidator(_known_format),
+]
+
+
 class Deck(Strict):
     """The [build.deck] table"""
 
@@ -111,6 +151,8 @@ class Deck(Strict):
         list[Annotated[int, Field(gt=0)]], Field(min_length=1), AfterValidator(_unique)
     ]
     files: list[Include] = Field(default_factory=list)
+    encoding: Encoding = PngEncoding(format="png")
+    """How every height's images are encoded. Without the table, PNG at level 9."""
 
     def includes(self) -> Iterator[tuple[Key, str]]:
         yield ("manifest",), self.manifest

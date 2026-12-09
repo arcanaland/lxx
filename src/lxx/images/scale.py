@@ -1,4 +1,4 @@
-"""Scaling an entry to a deck height and encoding it as PNG
+"""Scaling an entry to a deck height and encoding it as PNG or WebP
 
 These settings fix a built deck's bytes, so changing any of them changes every deck's sha256.
 """
@@ -16,6 +16,7 @@ from lxx.images.decode import RGBA
 FILTER: Final = "lanczos"
 WIDTH_RULE: Final = "round-half-up"
 COMPRESS_LEVEL: Final = 9
+"""The PNG level a deck gets when its recipe doesn't choose one"""
 
 
 class UpscaleError(ValueError):
@@ -44,10 +45,27 @@ def scale(rgba: RGBA, target: int) -> RGBA:
     return np.ascontiguousarray(np.asarray(resized, dtype=np.uint8))
 
 
-def encode_png(rgba: RGBA) -> bytes:
+def encode_png(rgba: RGBA, level: int = COMPRESS_LEVEL) -> bytes:
     """An 8-bit RGBA PNG with no ancillary chunks: IHDR, IDAT and IEND only"""
     out = io.BytesIO()
+    Image.fromarray(rgba, "RGBA").save(out, "PNG", compress_level=level, optimize=False)
+    return out.getvalue()
+
+
+def encode_webp(rgba: RGBA, *, lossless: bool, quality: int, method: int) -> bytes:
+    """A still WebP with no metadata
+
+    Every setting that changes the bytes is passed, so a change in Pillow's defaults can't
+    change a deck.
+    """
+    out = io.BytesIO()
     Image.fromarray(rgba, "RGBA").save(
-        out, "PNG", compress_level=COMPRESS_LEVEL, optimize=False
+        out,
+        "WEBP",
+        lossless=lossless,
+        quality=quality,
+        method=method,
+        exact=False,
+        alpha_quality=100,
     )
     return out.getvalue()

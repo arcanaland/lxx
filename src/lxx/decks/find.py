@@ -7,7 +7,7 @@ from pathlib import Path
 
 from lxx.images.decode import RGBA
 from lxx.inputs.directory import InputError
-from lxx.inputs.index import Index
+from lxx.inputs.index import Counter, Index
 from lxx.recipes.cards import CardList, ExactEntry
 
 
@@ -45,15 +45,26 @@ def find_cards(cards: CardList, directory: Path, index: Index | None = None) -> 
     return [Found(entry, found[i]) for i, entry in enumerate(entries)]
 
 
-def check_present(cards: CardList, directory: Path, index: Index) -> None:
+def _uncounted(done: int, total: int) -> None:
+    pass
+
+
+def check_present(
+    cards: CardList,
+    directory: Path,
+    index: Index,
+    *,
+    jobs: int = 1,
+    progress: Counter = _uncounted,
+) -> None:
     """Fail, naming every entry, unless each has an indexed image under `directory`
 
     Nothing is decoded, so a whole deck is checked before any of it is built. If any entry isn't
-    in the index, the directory is rescanned, once, and looked up again.
+    in the index, the directory is rescanned, once, in `jobs` processes, and looked up again.
     """
     missing = [entry for entry in cards.entries() if not index.has(entry.pixels, directory)]
     if missing:
-        index.refresh(directory)
+        index.refresh(directory, jobs=jobs, progress=progress)
         missing = [entry for entry in missing if not index.has(entry.pixels, directory)]
     if missing:
         raise _not_found(missing)
