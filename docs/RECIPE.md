@@ -72,14 +72,16 @@ This document addresses three actors. **Authors** write recipes. **Builders** re
 
 ### 1.3 Terminology
 
-| Term               | Meaning                                                                                                              |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| **canonical text** | The extracted and normalized text of an input. The recipe pins it by hash and line count ([§5.1.1](#511-buildtext)). |
-| **exact recipe**   | A recipe whose bytes are fully determined by its inputs ([§8.3](#83-bindings)).                                      |
-| **hatch**          | A shell command via `untrusted_build_command` used in place of a vocabulary term ([§7](#7-the-escape-hatch)).        |
-| **include**        | A file in the recipe directory ([§2.3](#23-included-paths)).                                                         |
-| **input**          | A required build file named by hash, or a set of images named by their cards' hashes ([§4](#4-inputs)).              |
-| **term**           | A name from the vocabulary written `name/N`, such as `spans/1` ([§8](#8-the-vocabulary)).                            |
+| Term               | Meaning                                                                                                                                |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **canonical text** | The extracted and normalized text of an input. The recipe pins it by hash and line count ([§5.1.1](#511-buildtext)).                   |
+| **exact recipe**   | A recipe whose bytes are fully determined by its inputs ([§8.3](#83-bindings)).                                                        |
+| **hatch**          | A shell command via `untrusted_build_command` used in place of a vocabulary term ([§7](#7-the-escape-hatch)).                          |
+| **image input**    | An input that a `[[build.images]]` reads: an image set's card images ([§4](#4-inputs)).                                                |
+| **include**        | A file in the recipe directory ([§2.3](#23-included-paths)).                                                                           |
+| **input**          | Something the build reads, declared in `[[input]]`: a text, an image set's card images, or a file only a hatch uses ([§4](#4-inputs)). |
+| **term**           | A name from the vocabulary written `name/N`, such as `spans/1` ([§8](#8-the-vocabulary)).                                              |
+| **text input**     | An input that a `[[build.text]]` reads ([§4](#4-inputs)).                                                                              |
 
 ### 1.4 Versioning and Compatibility
 
@@ -186,7 +188,15 @@ The package the recipe builds. REQUIRED. A recipe builds exactly one package.
 
 ## 4. Inputs
 
-`[[input]]` is an array of tables with at least one entry. Each entry is one file that the build reads, except a `build-local` input that an image set reads, which is a set of image files ([§4.3](#43-build-local)).
+`[[input]]` is an array of tables with at least one entry. Each entry is something the build reads. Its `kind` says where it comes from ([§4.2](#42-fetched)–[§4.4](#44-vendored)). The build method that names it says what it is ([§5](#5-the-build-method)): a text input, read by a `[[build.text]]`, or an image input, read by a `[[build.images]]`. An input that no method names is still resolved and checked, and a build hatch sees it ([§7](#7-the-escape-hatch)).
+
+Together, where an input comes from and what reads it decide what a builder looks for and how it checks it:
+
+|                 | `fetched`                                    | `build-local`                                    | `vendored`            |
+| --------------- | -------------------------------------------- | ------------------------------------------------ | --------------------- |
+| **text input**  | one file, checked by its hash                | one file, checked by its canonical text          | one file, by its hash |
+| **image input** | one zip, checked by its hash, then unpacked  | one image per card, each checked by its binding  | not allowed           |
+| **unread**      | one file, by its hash                        | one file, by the hashes in `accepted`            | one file, by its hash |
 
 ### 4.1 Common Keys
 
@@ -195,7 +205,7 @@ The package the recipe builds. REQUIRED. A recipe builds exactly one package.
 | `name` | string | yes      | Matches `[a-z][a-z0-9-]*`. Unique among the recipe's inputs |
 | `kind` | string | yes      | `"fetched"`, `"build-local"` or `"vendored"`                |
 
-An input says only where a file comes from and what its hash is. What the build makes of it, text or card images, is declared by the build method that reads it, which names the input ([§5](#5-the-build-method)). An input that the method doesn't name is still resolved and checked, and a build hatch sees it ([§7](#7-the-escape-hatch)).
+An input's keys say where it comes from and how it is checked, never what it is. That is declared by the method that names it ([§5](#5-the-build-method)).
 
 A builder MUST check each input before anything reads it: a `fetched` or `vendored` input by its file's hash, and a `build-local` input by the hash of its content that the build pins ([§4.3](#43-build-local)).
 
@@ -213,12 +223,7 @@ Because the hash names the file, a builder MAY cache fetched files by sha256 and
 
 ### 4.3 `build-local`
 
-Something the builder itself should provide, such as a work they own. Its identity is its content as the build reads it, not its file's bytes:
-
-| Read by                                           | Identity                                                                                | Found by                                       |
-| ------------------------------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| a `[[build.text]]` ([§5.1.1](#511-buildtext))     | its canonical text's `sha256` and `lines`                                               | the file hashes in `accepted`, or a given path |
-| a `[[build.images]]` ([§5.2.2](#522-buildimages)) | each card's hash in the card list, under the image set's binding ([§8.3](#83-bindings)) | each card's hash, as the binding says          |
+Something the builder itself should provide, such as a work they own. Its identity is its content as the build reads it, not its file's bytes: a text input's canonical text ([§5.1.1](#511-buildtext)), or the hash of each card in an image input's card list, under its image set's binding ([§8.3](#83-bindings)).
 
 | Key                 | Type            | Required    | Meaning                                                                          |
 | ------------------- | --------------- | ----------- | -------------------------------------------------------------------------------- |
@@ -229,15 +234,15 @@ Something the builder itself should provide, such as a work they own. Its identi
 | `accepted[].format` | string          | yes         | The file's format. Non-empty. Informative                                        |
 | `accepted[].label`  | string          | no          | Which release of the file this is, where `label` covers several. Non-empty       |
 
-`accepted` has at least one entry, except on an input that a `[[build.images]]` reads, where a builder MUST refuse it.
+`accepted` has at least one entry, except on an image input, where a builder MUST refuse it.
 
 lxx looks for build-local files under the directory named by `$LXX_INPUT_DIR`, a tree of nested directories, or under the path given for one input with `lxx build --input NAME=PATH`. A builder MUST NOT open an archive to find a build-local file. A builder MUST NOT record a path or a file name for a build-local file in anything it writes.
 
-**A single file.** An input that isn't read by an image set is one file. A builder finds it among the files it was given by a hash in `accepted`. When a `[[build.text]]` reads it, the builder checks it by its canonical text ([§5.1.1](#511-buildtext)), and each `accepted` entry MUST yield the same canonical text. A builder MAY accept a file given by path that isn't in `accepted` if it yields the canonical text, and records in the build's provenance that the file wasn't listed. An input that no `[[build.text]]` reads is checked by the hashes in `accepted` alone.
+**A text input or an unread input** is one file. A builder finds it among the files it was given by a hash in `accepted`. For a text input, the builder checks it by its canonical text ([§5.1.1](#511-buildtext)), and each `accepted` entry MUST yield the same canonical text. A builder MAY accept a file given by path that isn't in `accepted` if it yields the canonical text, and records in the build's provenance that the file wasn't listed. An unread input is checked by the hashes in `accepted` alone.
 
-**A set of images.** An input that a `[[build.images]]` reads is the images of that set's cards. A builder finds each card among the image files it was given, and checks it, as the image set's binding says ([§8.3](#83-bindings)). Under an exact binding such as `lxx-pixels/1`, that's a lookup by hash and a recomputation of it. Other images there are ignored. A card that can't be found fails the build, and the builder's message names the card path, not a file path. A builder MUST NOT record a file hash for any image it found. The build's provenance lists the cards' pixel hashes.
+**An image input** is one image per card in its image set's card list. A builder finds each card among the image files it was given, and checks it, as the image set's binding says ([§8.3](#83-bindings)). Under an exact binding such as `lxx-pixels/1`, that's a lookup by hash and a recomputation of it. Other images there are ignored. A card that can't be found fails the build, and the builder's message names the card path, not a file path. A builder MUST NOT record a file hash for any image it found. The build's provenance lists the cards' pixel hashes.
 
-A builder MUST refuse an input that both a `[[build.text]]` and a `[[build.images]]` read, and a `url` key on any build-local input, suggesting the recipe use a fetched input instead.
+A builder MUST refuse an input that is both a text input and an image input, and a `url` key on any build-local input, suggesting the recipe use a fetched input instead.
 
 ### 4.4 `vendored`
 
@@ -385,7 +390,7 @@ A set of card images.
 
 The input MUST be `fetched` or `build-local`. A builder MUST refuse an image set that reads a `vendored` input.
 
-A fetched input that an image set reads is a zip archive. A builder checks it by its hash ([§4.2](#42-fetched)), unpacks it, and finds the cards among the images it holds. A build-local input's cards are found one by one ([§4.3](#43-build-local)).
+A fetched image input is a zip archive. A builder checks it by its hash ([§4.2](#42-fetched)), unpacks it, and finds the cards among the images it holds. A build-local image input's cards are found one by one ([§4.3](#43-build-local)).
 
 A card path MUST NOT appear in more than one image set's card list.
 
@@ -435,7 +440,7 @@ A builder runs each command with `sh -c`, in a scratch directory, with this envi
 
 A command MUST NOT be given `$LXX_INPUT_DIR` or the location of any file other than its own inputs.
 
-In `$LXX_WORK_DIR`, a build-local input that an image set reads ([§4.3](#43-build-local)) is a directory named after the input, holding each card as `<card path>.png` (e.g., `scans/major_arcana/00.png`). Each is the card's decoded source pixels, before any transform, re-encoded losslessly as PNG, so a hatch never sees the builder's file names or metadata.
+In `$LXX_WORK_DIR`, a build-local image input ([§4.3](#43-build-local)) is a directory named after the input, holding each card as `<card path>.png` (e.g., `scans/major_arcana/00.png`). Each is the card's decoded source pixels, before any transform, re-encoded losslessly as PNG, so a hatch never sees the builder's file names or metadata.
 
 A builder MUST print a warning that names each command before running it. It MUST be able to refuse every hatch (lxx: `lxx build --no-untrusted`) and MUST record each command it ran in the build's provenance. A linter MUST warn about each hatch and in strict mode (lxx: `lxx recipe lint --strict`) MUST treat each one as an error.
 
@@ -485,7 +490,7 @@ A closed set. Each normalization takes and returns a string.
 
 ### 8.3 Bindings
 
-A binding identifies each card among an image set's images ([§5.2.2](#522-buildimages)) by a hash of the image. A binding is exact if two images with the same hash are always the same picture pixel for pixel. A binding also defines how a card is found among a build-local input's images ([§4.3](#43-build-local)).
+A binding identifies each card among an image set's images ([§5.2.2](#522-buildimages)) by a hash of the image. A binding is exact if two images with the same hash are always the same picture pixel for pixel. A binding also defines how a card is found among a build-local image input's images ([§4.3](#43-build-local)).
 
 **`lxx-pixels/1`** (exact). **Pending.** The intended definition is the hash of the decoded pixels, not the file's bytes, so re-encoding a PNG, stripping its metadata or moving it to another directory doesn't change it:
 
@@ -567,7 +572,7 @@ A tool that packages a recipe (lxx: `lxx recipe pack`) MUST lint it first and MU
 A builder builds a recipe in this order:
 
 1. Read `format` ([§3.1](#31-format)), then validate `arcana-build.toml` and every include. Refuse on any error.
-2. Resolve each input: fetch it, read it from the recipe, or find it among the builder's files ([§4.3](#43-build-local)). Check a fetched or vendored file's size and sha256, and a build-local input's cards by their binding hashes or its file by `accepted`. A text's canonical text is checked in step 3.
+2. Resolve each input: fetch it, read it from the recipe, or find it among the builder's files ([§4.3](#43-build-local)). Check a fetched or vendored file's size and sha256, a build-local image input's cards by their binding hashes, and any other build-local input's file by `accepted`. A text's canonical text is checked in step 3.
 3. For each `[[build.text]]`, extract, normalize and check the canonical text ([§5.1.1](#511-buildtext)).
 4. Run the build method, or the build hatch ([§7](#7-the-escape-hatch)).
 5. Check `[expect]` ([§6](#6-expectations)).
