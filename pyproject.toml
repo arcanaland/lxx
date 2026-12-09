@@ -4,6 +4,7 @@ version = "0"
 description = "Create tarot decks and esoterica packs from your personal library"
 requires-python = "==3.14.*"
 dependencies = [
+    "arcana-tarot==0.5.2",
     "esoterica-corpus",
     "esoterica-spec",
     "mobi==0.4.1",

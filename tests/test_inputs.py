@@ -56,7 +56,7 @@ def card_list(*seeds: int) -> CardList:
     return CardList.model_validate(
         {
             "card": [
-                {"path": f"major_arcana/{seed:02d}", "pixels": pixel_hash(drawn(seed=seed))}
+                {"ref": f"major_arcana.{seed:02d}", "pixels": pixel_hash(drawn(seed=seed))}
                 for seed in seeds
             ]
         }
@@ -162,12 +162,24 @@ def test_a_new_schema_rebuilds_the_index(tmp_path: Path, inputs: Path) -> None:
 
 def test_cards_are_found_by_their_pixels(index: Index, inputs: Path) -> None:
     found = find_cards(card_list(3, 1, 2), inputs, index)
-    assert [f.card.path for f in found] == [
-        "major_arcana/03",
-        "major_arcana/01",
-        "major_arcana/02",
+    assert [f.entry.label for f in found] == [
+        "card major_arcana.03",
+        "card major_arcana.01",
+        "card major_arcana.02",
     ]
-    assert [pixel_hash(f.rgba) for f in found] == [f.card.pixels for f in found]
+    assert [pixel_hash(f.rgba) for f in found] == [f.entry.pixels for f in found]
+
+
+def test_backs_are_found_like_cards(index: Index, inputs: Path) -> None:
+    both = CardList.model_validate(
+        {
+            "card": [{"ref": "major_arcana.00", "pixels": pixel_hash(drawn(seed=1))}],
+            "back": [{"design": "classic", "pixels": pixel_hash(drawn(seed=3))}],
+        }
+    )
+    found = find_cards(both, inputs, index)
+    assert [f.entry.label for f in found] == ["card major_arcana.00", "back classic"]
+    assert [pixel_hash(f.rgba) for f in found] == [f.entry.pixels for f in found]
 
 
 def test_a_moved_file_is_found_after_one_rescan(
@@ -188,7 +200,7 @@ def test_a_moved_file_is_found_after_one_rescan(
 
     monkeypatch.setattr(Index, "refresh", counted)
     found = find_cards(card_list(1, 2, 3), inputs, index)
-    assert [pixel_hash(f.rgba) for f in found] == [f.card.pixels for f in found]
+    assert [pixel_hash(f.rgba) for f in found] == [f.entry.pixels for f in found]
     assert len(refreshes) == 1
 
 
@@ -216,10 +228,10 @@ def test_files_outside_the_directory_are_not_used(index: Index, inputs: Path) ->
 def test_identical_pixels_in_two_files(index: Index, inputs: Path) -> None:
     write(inputs / "copy" / "one-again.png", png(drawn(seed=1), compress_level=0))
     found = find_cards(card_list(1), inputs, index)
-    assert pixel_hash(found[0].rgba) == found[0].card.pixels
+    assert pixel_hash(found[0].rgba) == found[0].entry.pixels
 
 
-def test_a_missing_card_names_its_card_path_and_no_file(
+def test_a_missing_card_names_its_identity_and_no_file(
     index: Index, inputs: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.INFO)
@@ -227,9 +239,9 @@ def test_a_missing_card_names_its_card_path_and_no_file(
     with pytest.raises(CardNotFound) as exc:
         find_cards(cards, inputs, index)
     message = str(exc.value)
-    assert "card major_arcana/42" in message
+    assert "card major_arcana.42" in message
     assert pixel_hash(drawn(seed=42)) in message
-    assert "major_arcana/01" not in message
+    assert "major_arcana.01" not in message
     for part in tmp_path.parts[1:]:
         assert part not in message
     for name in index.basenames(inputs):

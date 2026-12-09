@@ -21,6 +21,17 @@ wheels = [
 ]
 
 [[package]]
+name = "arcana-tarot"
+version = "0.5.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/2d/fc/fe8a614a2f5ff4c8dbb00aa046ef025d6a6dcf45d1992451afdde763bb3e/arcana_tarot-0.5.2.tar.gz", hash = "sha256:af4ef4c733329bef266bd9884cf5cb19b61455348ed00a390ff4d0157517faae", size = 224771, upload-time = "2026-12-06T19:16:39.196Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/12/65/c9de207a8620bcd3e6846f4686531ad1e657fb7462fa8dc71a578a25e1bf/arcana_tarot-0.5.2-cp312-abi3-macosx_14_0_arm64.whl", hash = "sha256:d985da6dcd036d6301d385b7e6cffd006beb1fa4c3b8871275d9a6a603cecd10", size = 495030, upload-time = "2026-12-06T19:16:42.71Z" },
+    { url = "https://files.pythonhosted.org/packages/3d/b3/585a18da2304887a5a6b86feeeb2b161c14550fe926e0e89eb6c9106307b/arcana_tarot-0.5.2-cp312-abi3-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:1ec769f774511dd44d54a65623fc356f121c9357a24aa65095b068e212f50819", size = 795817, upload-time = "2026-12-06T19:16:36.33Z" },
+    { url = "https://files.pythonhosted.org/packages/19/98/173724544a3ed7377c6f78c5a454447d7292058af746ca745d34e0121d18/arcana_tarot-0.5.2-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:dca614c0637c4115885da5e7c6571a4efc7c4117b38c5f181e68701e4fc11a18", size = 922149, upload-time = "2026-12-06T19:16:37.686Z" },
+]
+
+[[package]]
 name = "colorama"
 version = "0.4.6"
 source = { registry = "https://pypi.org/simple" }
@@ -105,6 +116,7 @@ name = "lxx"
 version = "0"
 source = { editable = "." }
 dependencies = [
+    { name = "arcana-tarot" },
     { name = "esoterica-corpus" },
     { name = "esoterica-spec" },
     { name = "mobi" },
@@ -127,6 +139,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "arcana-tarot", specifier = "==0.5.2" },
     { name = "esoterica-corpus", git = "https://github.com/arcanaland/esoterica?subdirectory=packages%2Fesoterica-corpus&rev=3ef548c775f532b02001900790e0640cfc95d108" },
     { name = "esoterica-spec", git = "https://github.com/arcanaland/esoterica?subdirectory=packages%2Fesoterica-spec&rev=3ef548c775f532b02001900790e0640cfc95d108" },
     { name = "mobi", specifier = "==0.4.1" },

@@ -24,7 +24,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Final, Self
 
-from lxx.decks.cards import CardList, ExactCard
+from lxx.decks.cards import CardList, ExactEntry
 from lxx.decks.pixels import RGBA, PixelError, decode, is_image, pixel_hash
 
 log = logging.getLogger(__name__)
@@ -102,9 +102,9 @@ class Scan:
 
 
 @dataclass(frozen=True, slots=True)
-class FoundCard:
-    card: ExactCard
-    """The card, with its card list's defaults applied"""
+class Found:
+    entry: ExactEntry
+    """The card or back, with its card list's defaults applied"""
     rgba: RGBA = field(repr=False)
 
 
@@ -265,34 +265,34 @@ def _walk(directory: Path, scan: Scan) -> Iterator[Path]:
 # ---------------------------------------------------------------------------
 
 
-def find_cards(cards: CardList, directory: Path, index: Index | None = None) -> list[FoundCard]:
-    """Each card's pixels, found under `directory` by its hash, in the card list's order
+def find_cards(cards: CardList, directory: Path, index: Index | None = None) -> list[Found]:
+    """Each entry's pixels, found under `directory` by its hash, in the card list's order
 
-    A card is looked up in the index, and its file decoded and hashed again. A stale entry is
-    evicted. If any card isn't found, the directory is rescanned, once, and looked up again.
+    An entry is looked up in the index, and its file decoded and hashed again. A stale index row
+    is evicted. If any entry isn't found, the directory is rescanned, once, and looked up again.
     """
     if index is None:
         with Index.open() as opened:
             return find_cards(cards, directory, opened)
     directory = _resolve(directory)
-    resolved = cards.cards()
+    resolved = cards.entries()
     found: dict[int, RGBA] = {}
     for rescanned in (False, True):
-        for i, card in enumerate(resolved):
-            if i not in found and (rgba := _find(index, card.pixels, directory)) is not None:
+        for i, entry in enumerate(resolved):
+            if i not in found and (rgba := _find(index, entry.pixels, directory)) is not None:
                 found[i] = rgba
         if len(found) == len(resolved) or rescanned:
             break
         index.refresh(directory)
-    missing = [card for i, card in enumerate(resolved) if i not in found]
+    missing = [entry for i, entry in enumerate(resolved) if i not in found]
     if missing:
         raise CardNotFound(
             "\n".join(
-                f"card {card.path}: no image in the input directory has pixels {card.pixels}"
-                for card in missing
+                f"{entry.label}: no image in the input directory has pixels {entry.pixels}"
+                for entry in missing
             )
         )
-    return [FoundCard(card, found[i]) for i, card in enumerate(resolved)]
+    return [Found(entry, found[i]) for i, entry in enumerate(resolved)]
 
 
 def _find(index: Index, pixels: str, directory: Path) -> RGBA | None:

@@ -24,7 +24,7 @@ _BAND: Final = 256
 
 
 class TransformError(Exception):
-    """A card's transforms don't fit its image. The message names the card, not a file."""
+    """An entry's transforms don't fit its image. The message names the entry, not a file."""
 
 
 def rotate(rgba: RGBA, degrees: int) -> RGBA:
@@ -87,17 +87,17 @@ def _levels(
     return np.floor(np.add(np.multiply(255.0, k), 0.5)).astype(np.uint32)
 
 
-def apply(rgba: RGBA, card: Transforms, name: str) -> RGBA:
-    """A card's transforms, with its defaults already applied, in order
+def apply(rgba: RGBA, card: Transforms, label: str) -> RGBA:
+    """An entry's transforms, with its defaults already applied, in order
 
-    `name` is the card's path, which errors name in place of the file.
+    `label` names the entry, such as `card major_arcana.00`, in errors, in place of the file.
     """
     out = rgba if card.rotate is None else rotate(rgba, card.rotate)
     size = (out.shape[1], out.shape[0])
     problems = card.problems(size)
     if problems:
         key, message = problems[0]
-        raise TransformError(f"card {name}: {key}: {message}")
+        raise TransformError(f"{label}: {key}: {message}")
     if card.crop is not None:
         out = crop(out, card.crop)
     if card.corner_radius is not None:
