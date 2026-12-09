@@ -75,10 +75,11 @@ This document addresses three actors. **Authors** write recipes. **Builders** re
 | Term               | Meaning                                                                                                       |
 | ------------------ | ------------------------------------------------------------------------------------------------------------- |
 | **canonical text** | The extracted and normalized text of an input. ([§5.1.1](#511-buildtext)).                                    |
-| **exact recipe**   | A recipe whose bytes are fully determined by its inputs ([§8.3](#83-bindings)).                               |
+| **exact recipe**   | A recipe whose every pin is exact, so its bytes are fully determined by its inputs ([§4](#4-inputs)).         |
 | **hatch**          | A shell command via `untrusted_build_command` used in place of a vocabulary term ([§7](#7-the-escape-hatch)). |
 | **image input**    | An image set that a `[[build.images]]` method uses ([§4](#4-inputs)).                                         |
 | **include**        | A file in the recipe directory ([§2.3](#23-included-paths)).                                                  |
+| **pin**            | The hash a recipe records of an input's content as its reader reads it, under a term ([§4](#4-inputs)).       |
 | **term**           | A name from the vocabulary `name/N` (e.g., `spans/1`) ([§8](#8-the-vocabulary)).                              |
 | **text input**     | An input that a `[[build.text]]` method uses ([§4](#4-inputs)).                                               |
 
@@ -191,9 +192,11 @@ The package the recipe builds. REQUIRED. A recipe builds exactly one package.
 
 | Method                    | `fetched`                   | `build-local`                           | `vendored`                  |
 | ------------------------- | --------------------------- | --------------------------------------- | --------------------------- |
-| text                      | one file (verified by hash) | one file (matched by canonical text)    | one file (verified by hash) |
-| image                     | one zip (verified by hash)  | one image per card (matched by binding) | rejected?                   |
+| text                      | one file (verified by hash) | one file (matched by canonical text)    | rejected                    |
+| image                     | one zip (verified by hash)  | one image per card (matched by binding) | rejected                    |
 | `untrusted_build_command` | one file (verified by hash) | one file (verified by hash)             | one file (verified by hash) |
+
+**Pins.** A recipe pins the contents for the inputs. A text's pin is its extractor and normalizations with the canonical text's `sha256` and `lines` ([§5.1.1](#511-buildtext)). An image set's pin is its binding with each card's hash ([§8.3](#83-bindings)). A pin is **exact** if two inputs with the same pinned hash always give the build the same content, and a recipe is exact only if all of its pins are.
 
 ### 4.1 Common Keys
 
@@ -204,7 +207,7 @@ The package the recipe builds. REQUIRED. A recipe builds exactly one package.
 
 An input's keys say where it comes from and how it is checked, never what it is. That is declared by the method that names it ([§5](#5-the-build-method)).
 
-A builder MUST check each input before anything reads it: a `fetched` or `vendored` input by its file's hash, and a `build-local` input by the hash of its content that the build pins ([§4.3](#43-build-local)).
+A builder MUST check each input before anything reads it: a `fetched` or `vendored` input by its file's hash, and a `build-local` input by its pin ([§4.3](#43-build-local)).
 
 ### 4.2 `fetched`
 
@@ -220,7 +223,7 @@ Because the hash names the file, a builder MAY cache fetched files by sha256 and
 
 ### 4.3 `build-local`
 
-Something the builder itself should provide, such as a work they own. Its identity is its content as the build reads it, not its file's bytes: a text input's canonical text ([§5.1.1](#511-buildtext)), or the hash of each card in an image input's card list, under its image set's binding ([§8.3](#83-bindings)).
+Something the builder itself should provide, such as a work they own. Its identity is its pin ([§4](#4-inputs)), not its file's bytes. A build-local input that no method reads has no pin, and is identified by the hashes in `accepted`.
 
 | Key                 | Type            | Required    | Meaning                                                                          |
 | ------------------- | --------------- | ----------- | -------------------------------------------------------------------------------- |
@@ -233,11 +236,11 @@ Something the builder itself should provide, such as a work they own. Its identi
 
 `accepted` has at least one entry, except on an image input, where a builder MUST refuse it.
 
-lxx looks for build-local files under the directory named by `$LXX_INPUT_DIR`, a tree of nested directories, or under the path given for one input with `lxx build --input NAME=PATH`. A builder MUST NOT open an archive to find a build-local file. A builder MUST NOT record a path or a file name for a build-local file in anything it writes.
+lxx looks for build-local files under the `$LXX_INPUT_DIR` directory named by or under the path given for one input with `lxx build --input NAME=PATH`. A builder MUST NOT open an archive to find a build-local file. A builder MUST NOT record a path or a file name for a build-local file in anything it writes.
 
 **A text input or an unread input** is one file. A builder finds it among the files it was given by a hash in `accepted`. For a text input, the builder checks it by its canonical text ([§5.1.1](#511-buildtext)), and each `accepted` entry MUST yield the same canonical text. A builder MAY accept a file given by path that isn't in `accepted` if it yields the canonical text, and records in the build's provenance that the file wasn't listed. An unread input is checked by the hashes in `accepted` alone.
 
-**An image input** is one image per card in its image set's card list. A builder finds each card among the image files it was given, and checks it, as the image set's binding says ([§8.3](#83-bindings)). Under an exact binding such as `lxx-pixels/1`, that's a lookup by hash and a recomputation of it. Other images there are ignored. A card that can't be found fails the build, and the builder's message names the card path, not a file path. A builder MUST NOT record a file hash for any image it found. The build's provenance lists the cards' pixel hashes.
+**An image input** is one image per card in its image set's card list. A builder finds each card among the image files it was given, and checks it via as image set binding ([§8.3](#83-bindings)). Under an exact binding such as `lxx-pixels/1`, that's a lookup by hash and a recomputation of it. Other images there are ignored. A card that can't be found fails the build, and the builder's message names the card path, not a file path. A builder MUST NOT record a file hash for any image it found. The build's provenance lists the cards' pixel hashes.
 
 A builder MUST refuse an input that is both a text input and an image input, and a `url` key on any build-local input, suggesting the recipe use a fetched input instead.
 
@@ -250,7 +253,7 @@ A file shipped inside the recipe.
 | `path`   | included path | yes      | Where it is in the recipe directory |
 | `sha256` | sha256        | yes      | Its hash                            |
 
-A vendored file is UTF-8 that does not contain any text from the built artifact.
+A vendored file is UTF-8 that does not contain any text from the built artifact. Only a hatch reads one: a builder MUST refuse a `[[build.text]]` or a `[[build.images]]` that reads a vendored input, since a recipe holds none of the work it builds ([§2](#2-the-recipe-directory)).
 
 ## 5. The Build Method
 
@@ -404,7 +407,7 @@ A card path MUST NOT appear in more than one image set's card list.
 
 **Counts for an esoterica pack** may use any key. `cards` counts the pack's card tables and `groups` its group tables. Any other key is a dotted path inside a card or group table, such as `passages.text`, and counts the values at that path across every card and group. A path that ends in `.*` counts every value under its prefix. So `cards = 78` and `"passages.*" = 312` are both legal.
 
-**`sha256` is required to publish an exact recipe.** A linter MUST refuse an exact recipe ([§1.3](#13-terminology)) that has no `[expect].sha256`. While a recipe is being written, a builder SHOULD warn when it's missing and MAY build anyway. A recipe whose binding isn't exact (e.g., a perceptual hash) does not allow for identical bytes, so it leaves out `sha256`.
+**`sha256` is required to publish an exact recipe.** A linter MUST refuse an exact recipe ([§1.3](#13-terminology)) that has no `[expect].sha256`. While a recipe is being written, a builder SHOULD warn when it's missing and MAY build anyway. A recipe with a pin that isn't exact (e.g., a perceptual binding) does not allow for identical bytes, so it leaves out `sha256`.
 
 ## 7. The Escape Hatch
 
@@ -462,6 +465,8 @@ A recipe MAY name a Pending term. A builder that doesn't yet implement a term MU
 
 ### 8.1 Extractors
 
+An extractor and the normalizations after it are a text's pin ([§4](#4-inputs)). Every extractor format 1 defines is exact.
+
 **`plain/1`.** The file's bytes, decoded as UTF-8. Bytes that aren't valid UTF-8 fail the extractor.
 
 **`mobi6-html/1`.** The file is a MOBI 6 ebook. The extractor unpacks its HTML text. The HTML becomes text as follows:
@@ -487,7 +492,7 @@ A closed set. Each normalization takes and returns a string.
 
 ### 8.3 Bindings
 
-A binding identifies each card among an image set's images ([§5.2.2](#522-buildimages)) by a hash of the image. A binding is exact if two images with the same hash are always the same picture pixel for pixel. A binding also defines how a card is found among a build-local image input's images ([§4.3](#43-build-local)).
+A binding is an image set's pin ([§4](#4-inputs)). It identifies each card among the set's images ([§5.2.2](#522-buildimages)) by a hash of the image, and is exact if two images with the same hash are always the same picture pixel for pixel. A binding also defines how a card is found among a build-local image input's images ([§4.3](#43-build-local)).
 
 **`lxx-pixels/1`** (exact). **Pending.** The intended definition is the hash of the decoded pixels, not the file's bytes, so re-encoding a PNG, stripping its metadata or moving it to another directory doesn't change it:
 
