@@ -1,4 +1,4 @@
-"""[[input]]: what a build reads, and where it comes from"""
+"""The [[input]] table"""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ class InputBase(Strict):
 
 
 class Fetched(InputBase):
-    """A file the builder downloads, checked by its hash"""
+    """A file the builder downloads"""
 
     kind: Literal["fetched"]
     url: Annotated[list[Https], Field(min_length=1)]
@@ -46,24 +46,25 @@ class Accepted(Strict):
 
 
 class BuildLocal(InputBase):
-    """Something the builder provides, such as a work they own, checked by its pin"""
+    """Inputs the builder provides"""
 
     kind: Literal["build-local"]
     label: Text
-    # Refused on an image input and required on any other, which the recipe decides
+
+    # Refused on an image input
     accepted: Annotated[list[Accepted], Field(min_length=1)] | None = None
 
     @model_validator(mode="before")
     @classmethod
     def _no_url(cls, data: object) -> object:
-        # Its own message, not "unknown key": an input with a URL is a fetched one
         if isinstance(data, dict) and "url" in data:
-            raise fail("a build-local input has no url; use a fetched input", ("url",))
+            raise fail("a build-local input should not have a url", ("url",))
+
         return data
 
 
 class Vendored(InputBase):
-    """A file shipped in the recipe, which only a hatch reads"""
+    """A file shipped in the recipe"""
 
     kind: Literal["vendored"]
     path: Include
@@ -78,7 +79,6 @@ type Kind = Literal["fetched", "build-local", "vendored"]
 
 
 def _known_kind(value: object) -> object:
-    # Settles the tag before the union sees it, so the refusal names the key
     kinds = tuple(str(kind) for kind in get_args(Kind.__value__))
     if isinstance(value, dict) and value.get("kind") not in kinds:
         raise fail(f"an input's kind is one of {', '.join(kinds)}", ("kind",))

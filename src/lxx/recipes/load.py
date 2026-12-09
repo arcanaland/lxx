@@ -1,4 +1,4 @@
-"""Reading a recipe directory: the manifest, its included paths and its card lists"""
+"""Loading a recipe directory"""
 
 from __future__ import annotations
 
@@ -86,6 +86,5 @@ def _read(directory: Path, include: str) -> dict[str, object]:
     try:
         return cast(dict[str, object], tomllib.loads(text))
     except tomllib.TOMLDecodeError as exc:
-        # Its own message can quote the line, so only the position is kept
         message = f"not valid TOML (line {exc.lineno}, column {exc.colno})"
         raise RecipeError([Finding("error", include, "-", message)]) from None

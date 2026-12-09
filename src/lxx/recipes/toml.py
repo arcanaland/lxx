@@ -1,4 +1,4 @@
-"""What every file of a recipe shares: strict models, value types and findings"""
+"""Shared utils for recipe files"""
 
 from __future__ import annotations
 

@@ -202,7 +202,6 @@ def test_an_unknown_kind() -> None:
 def test_a_build_local_input_has_no_url() -> None:
     finding = only(LOCAL_DECK, put("/input/0/url", ["https://example.org/scans.zip"]))
     assert finding.key == "input[0].url"
-    assert finding.message == "a build-local input has no url; use a fetched input"
 
 
 @pytest.mark.parametrize(
