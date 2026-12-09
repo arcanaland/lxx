@@ -15,13 +15,9 @@ from images import drawn, encode, image, png, write
 
 from lxx.decks.find import CardNotFound, find_cards
 from lxx.images.bindings import pixel_hash
-from lxx.inputs.index import (
-    Index,
-    InputError,
-    Scan,
-    default_index_path,
-    root,
-)
+from lxx.inputs.directory import InputError, root
+from lxx.inputs.index import Index, RefreshCounts
+from lxx.inputs.store import SCHEMA, default_index_path, schema_version
 from lxx.recipes.cards import CardList
 
 
@@ -156,6 +152,28 @@ def test_a_new_schema_rebuilds_the_index(tmp_path: Path, inputs: Path) -> None:
         assert second.refresh(inputs).read == 6
 
 
+def test_a_rebuild_drops_tables_the_schema_no_longer_has(tmp_path: Path) -> None:
+    where = tmp_path / "cache" / "index.sqlite"
+    where.parent.mkdir(parents=True)
+    db = sqlite3.connect(where)
+    db.execute("CREATE TABLE retired (x)")
+    db.close()
+    Index(where).close()
+    db = sqlite3.connect(where)
+    tables = {
+        name for (name,) in db.execute("SELECT name FROM sqlite_schema WHERE type = 'table'")
+    }
+    (version,) = db.execute("PRAGMA user_version").fetchone()
+    db.close()
+    assert tables == {"files"}
+    assert version == schema_version(SCHEMA)
+
+
+def test_the_schema_version_follows_the_schema_text() -> None:
+    assert schema_version(SCHEMA + "\n-- a comment\n") != schema_version(SCHEMA)
+    assert 0 < schema_version(SCHEMA) < 2**31
+
+
 # --- finding cards -----------------------------------------------------------------
 
 
@@ -193,7 +211,7 @@ def test_a_moved_file_is_found_after_one_rescan(
     refreshes = []
     real = Index.refresh
 
-    def counted(self: Index, directory: Path) -> Scan:
+    def counted(self: Index, directory: Path) -> RefreshCounts:
         refreshes.append(directory)
         return real(self, directory)
 

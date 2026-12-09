@@ -7,13 +7,14 @@ import tomllib
 import pytest
 
 from lxx.arcana import is_card_ref
+from lxx.images.hashes import PixelHash
 from lxx.recipes.cards import CardList, ExactBack, ExactCard, check_drops, parse
 from lxx.recipes.model import Finding, RecipeError
 
-A = "a" * 64
-B = "b" * 64
-C = "c" * 64
-D = "d" * 64
+A = PixelHash("a" * 64)
+B = PixelHash("b" * 64)
+C = PixelHash("c" * 64)
+D = PixelHash("d" * 64)
 EXACT = "lxx-pixels/1"
 
 

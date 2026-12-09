@@ -1,4 +1,4 @@
-"""Finding a card list's entries in an input (docs/RECIPE.md §4.3)"""
+"""Finding a card list's entries in an input"""
 
 from __future__ import annotations
 
@@ -6,12 +6,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from lxx.images.decode import RGBA
-from lxx.inputs.index import Index, InputError
+from lxx.inputs.directory import InputError
+from lxx.inputs.index import Index
 from lxx.recipes.cards import CardList, ExactEntry
 
 
 class CardNotFound(InputError):
-    """An entry no image has. The message names the entry and its hash, never a file."""
+    """An entry that doesn't match any image."""
 
 
 @dataclass(frozen=True, slots=True)

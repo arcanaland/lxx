@@ -8,11 +8,12 @@ from typing import Final
 import numpy as np
 
 from lxx.images.decode import RGBA
+from lxx.images.hashes import PixelHash
 
 PIXELS: Final = "lxx-pixels/1"
 
 
-def pixel_hash(rgba: RGBA) -> str:
+def pixel_hash(rgba: RGBA) -> PixelHash:
     """Hash the pixels as a sha256 over the tag, the size and the raw RGBA bytes"""
     if rgba.dtype != np.uint8 or rgba.ndim != 3 or rgba.shape[2] != 4:
         raise ValueError("expected an (h, w, 4) uint8 array")
@@ -24,4 +25,4 @@ def pixel_hash(rgba: RGBA) -> str:
     digest.update(f"{width}x{height} RGBA8\n".encode())
     digest.update(np.ascontiguousarray(rgba).tobytes())
 
-    return digest.hexdigest()
+    return PixelHash(digest.hexdigest())

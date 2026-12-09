@@ -9,15 +9,17 @@ from pydantic import AfterValidator, BeforeValidator, Field, ValidationError, mo
 
 from lxx import arcana
 from lxx.images.geometry import Box, overlap, shorter_side
+from lxx.images.hashes import PixelHash
 from lxx.recipes.model import Finding, RecipeError, Strict, Text, fail, findings
 
 FILE: Final = "cards.toml"
 
 
 def _card_ref(value: str) -> str:
-    # libarcana's own message quotes the value, and a finding never does
+    # libarcana's own message quotes the value
     if not arcana.is_card_ref(value):
-        raise fail("not a card reference, such as major_arcana.00 or major_arcana.06:two_women")
+        raise fail("not a card reference")
+
     return value
 
 
@@ -56,9 +58,8 @@ def _rotate(value: int) -> int:
     return value
 
 
-# Not a Literal: pydantic would take 90.0 for 90
 Rotate = Annotated[int, AfterValidator(_rotate)]
-Pixels = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+Pixels = Annotated[PixelHash, Field(pattern=r"^[0-9a-f]{64}$")]
 CardRef = Annotated[str, AfterValidator(_card_ref)]
 DesignKey = Annotated[str, AfterValidator(_design_key)]
 Crop = Annotated[Box, BeforeValidator(_tuple), AfterValidator(_box), AfterValidator(_crop)]
@@ -78,7 +79,7 @@ class Defaults(Strict):
 
 
 class Transforms(Strict):
-    """How an artwork is cut from its image, in the order they're applied"""
+    """Transformations of the artwork is from its image"""
 
     rotate: Rotate | None = None
     crop: Crop | None = None
@@ -87,44 +88,40 @@ class Transforms(Strict):
 
     @property
     def bounds(self) -> Box | None:
-        """The corner mask's bounds: `mask`, else the crop. None means the whole image."""
+        """The corner mask's bounds or the crop"""
         if self.mask is not None:
             return self.mask
+
         return self.crop
 
     def problems(self) -> list[tuple[str, str]]:
-        """What breaks the rules that need no image, as `(key, message)` pairs
-
-        These hold once defaults are applied. The rules that need the image are checked when
-        it's cut (`lxx.decks.cut`).
-        """
         out = []
         mask, crop, radius, bounds = self.mask, self.crop, self.corner_radius, self.bounds
+
         if mask is not None and radius is None:
             out.append(("mask", "a mask needs a corner_radius"))
+
         if mask is not None and crop is not None and not overlap(mask, crop):
             out.append(("mask", "the mask doesn't overlap the crop"))
+
         if radius is not None and bounds is not None and radius > shorter_side(bounds) / 2:
             message = "corner_radius is more than half the mask's shorter side"
             out.append(("corner_radius", message))
+
         return out
 
 
 class Entry(Transforms):
-    """One artwork of a deck: its kind, DECK.md's key for it, and its transforms"""
-
     kind: ClassVar[str]
     name_field: ClassVar[str]
-    """The TOML key that holds `name`"""
+    """The TOML key for `name`"""
 
     @property
     def name(self) -> str:
-        """DECK.md's key for the artwork"""
         raise NotImplementedError
 
     @property
     def asset_path(self) -> str:
-        """DECK.md's asset path, without its image root or extension"""
         raise NotImplementedError
 
     @property
@@ -169,9 +166,6 @@ class BackEntry(Entry):
         return arcana.back_asset_path(self.design)
 
 
-# What depends on the binding: the key an artwork is found by
-
-
 class Exact(Strict):
     """Found by its lxx-pixels/1 hash"""
 
@@ -214,11 +208,13 @@ class CardList(Strict):
     def _defaulted[E: ExactEntry](self, entry: E) -> E:
         if self.defaults is None:
             return entry
+
         inherited = {
             key: value
             for key, value in self.defaults.model_dump(exclude_none=True).items()
             if getattr(entry, key) is None
         }
+
         return entry.model_copy(update=inherited)
 
     @model_validator(mode="after")
@@ -226,7 +222,9 @@ class CardList(Strict):
         entries = self.entries()
         if not entries:
             raise fail("a card list needs at least one [[card]] or [[back]]")
+
         seen: dict[tuple[str, str], tuple[str, int]] = {}
+
         for entry, at in zip(entries, _locations(entries), strict=True):
             if entry.identity in seen:
                 kind, i = seen[entry.identity]
@@ -235,7 +233,9 @@ class CardList(Strict):
             if problems := entry.problems():
                 key, message = problems[0]
                 raise fail(message, (*at, key))
+
         _check_keys(entries, self.drop)
+
         return self
 
 
@@ -243,23 +243,27 @@ def _locations(entries: Sequence[Entry]) -> list[tuple[str, int]]:
     """Each entry's `(table, index)` in the TOML"""
     counts: dict[str, int] = {}
     out = []
+
     for entry in entries:
         out.append((entry.kind, counts.get(entry.kind, 0)))
         counts[entry.kind] = counts.get(entry.kind, 0) + 1
+
     return out
 
 
 def _check_keys(entries: Sequence[ExactEntry], drops: Sequence[ExactDrop]) -> None:
-    """Two entries of any kind may share a hash only if their crops differ. No hash is an entry
-    and a drop."""
+    """Two entries of any kind may share a hash only if their crops differ."""
     crops: dict[tuple[str, Box | None], tuple[str, int]] = {}
+
     for entry, at in zip(entries, _locations(entries), strict=True):
         key = (entry.binding_key, entry.crop)
         if key in crops:
             kind, i = crops[key]
             raise fail(f"same pixels and crop as {kind}[{i}]", (*at, "pixels"))
         crops[key] = at
+
     kinds = {entry.binding_key: entry.kind for entry in entries}
+
     for i, drop in enumerate(drops):
         if drop.binding_key in kinds:
             raise fail(
@@ -271,10 +275,11 @@ BINDINGS: Final[dict[str, type[CardList]]] = {CardList.binding: CardList}
 
 
 def parse(data: dict[str, object], binding: str, file: str = FILE) -> CardList:
-    """Parse a card list read from TOML, under the image set's binding"""
+    """Parse a card list read from TOML"""
     model = BINDINGS.get(binding)
     if model is None:
         raise RecipeError([Finding("error", file, "-", "unknown binding")])
+
     try:
         return model.model_validate(data)
     except ValidationError as exc:
@@ -292,19 +297,16 @@ def check_drops(
     images: Collection[str] = (),
     file: str = FILE,
 ) -> list[Finding]:
-    """The drop rules, which need the input the card list reads
-
-    A build-local input is exactly its entries, so its card list has no drops. A fetched input's
-    images, given as their hashes under the binding, are each an entry or a drop.
-    """
     if kind == "build-local":
         return [
             Finding("error", file, f"drop[{i}]", "a build-local input's card list has no drops")
             for i in range(len(cards.drop))
         ]
+
     known = {entry.binding_key for entry in cards.entries()}
     known |= {drop.binding_key for drop in cards.drop}
     message = "the image with pixels {} is in no [[card]], [[back]] or [[drop]]"
+
     return [
         Finding("error", file, "-", message.format(key)) for key in sorted(set(images) - known)
     ]

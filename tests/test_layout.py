@@ -13,7 +13,7 @@ SRC = Path(__file__).parent.parent / "src" / "lxx"
 ALLOWED: dict[str, set[str]] = {
     "images": {"images"},
     "arcana": set(),
-    "recipes": {"recipes", "arcana", "images.geometry"},
+    "recipes": {"recipes", "arcana", "images.geometry", "images.hashes"},
     "inputs": {"inputs", "images"},
     "esoterica": {"esoterica", "recipes"},
     "decks": {"decks", "recipes", "images", "inputs", "arcana"},
@@ -60,3 +60,8 @@ def test_images_know_nothing_about_file_models(path: Path) -> None:
 def test_only_one_module_imports_libarcana() -> None:
     importers = {p.relative_to(SRC) for p in MODULES if "arcana_tarot" in _imports(p)}
     assert importers == {Path("arcana.py")}
+
+
+def test_only_the_store_imports_sqlite() -> None:
+    importers = {p.relative_to(SRC) for p in MODULES if "sqlite3" in _imports(p)}
+    assert importers == {Path("inputs/store.py")}
