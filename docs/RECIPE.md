@@ -72,16 +72,15 @@ This document addresses three actors. **Authors** write recipes. **Builders** re
 
 ### 1.3 Terminology
 
-| Term               | Meaning                                                                                                                                |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| **canonical text** | The extracted and normalized text of an input. The recipe pins it by hash and line count ([§5.1.1](#511-buildtext)).                   |
-| **exact recipe**   | A recipe whose bytes are fully determined by its inputs ([§8.3](#83-bindings)).                                                        |
-| **hatch**          | A shell command via `untrusted_build_command` used in place of a vocabulary term ([§7](#7-the-escape-hatch)).                          |
-| **image input**    | An input that a `[[build.images]]` reads: an image set's card images ([§4](#4-inputs)).                                                |
-| **include**        | A file in the recipe directory ([§2.3](#23-included-paths)).                                                                           |
-| **input**          | Something the build reads, declared in `[[input]]`: a text, an image set's card images, or a file only a hatch uses ([§4](#4-inputs)). |
-| **term**           | A name from the vocabulary written `name/N`, such as `spans/1` ([§8](#8-the-vocabulary)).                                              |
-| **text input**     | An input that a `[[build.text]]` reads ([§4](#4-inputs)).                                                                              |
+| Term               | Meaning                                                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------------------------- |
+| **canonical text** | The extracted and normalized text of an input. ([§5.1.1](#511-buildtext)).                                    |
+| **exact recipe**   | A recipe whose bytes are fully determined by its inputs ([§8.3](#83-bindings)).                               |
+| **hatch**          | A shell command via `untrusted_build_command` used in place of a vocabulary term ([§7](#7-the-escape-hatch)). |
+| **image input**    | An image set that a `[[build.images]]` method uses ([§4](#4-inputs)).                                         |
+| **include**        | A file in the recipe directory ([§2.3](#23-included-paths)).                                                  |
+| **term**           | A name from the vocabulary `name/N` (e.g., `spans/1`) ([§8](#8-the-vocabulary)).                              |
+| **text input**     | An input that a `[[build.text]]` method uses ([§4](#4-inputs)).                                               |
 
 ### 1.4 Versioning and Compatibility
 
@@ -188,15 +187,13 @@ The package the recipe builds. REQUIRED. A recipe builds exactly one package.
 
 ## 4. Inputs
 
-`[[input]]` is an array of tables with at least one entry. Each entry is something the build reads. Its `kind` says where it comes from ([§4.2](#42-fetched)–[§4.4](#44-vendored)). The build method that names it says what it is ([§5](#5-the-build-method)): a text input, read by a `[[build.text]]`, or an image input, read by a `[[build.images]]`. An input that no method names is still resolved and checked, and a build hatch sees it ([§7](#7-the-escape-hatch)).
+`[[input]]` is an array of tables with at least one entry. Each entry is something the build reads. Its `kind` says where it comes from ([§4.2](#42-fetched)–[§4.4](#44-vendored)). The specific build methods define the kinds of inputs ([§5](#5-the-build-method)).
 
-Together, where an input comes from and what reads it decide what a builder looks for and how it checks it:
-
-|                 | `fetched`                                    | `build-local`                                    | `vendored`            |
-| --------------- | -------------------------------------------- | ------------------------------------------------ | --------------------- |
-| **text input**  | one file, checked by its hash                | one file, checked by its canonical text          | one file, by its hash |
-| **image input** | one zip, checked by its hash, then unpacked  | one image per card, each checked by its binding  | not allowed           |
-| **unread**      | one file, by its hash                        | one file, by the hashes in `accepted`            | one file, by its hash |
+| Method                    | `fetched`                   | `build-local`                           | `vendored`                  |
+| ------------------------- | --------------------------- | --------------------------------------- | --------------------------- |
+| text                      | one file (verified by hash) | one file (matched by canonical text)    | one file (verified by hash) |
+| image                     | one zip (verified by hash)  | one image per card (matched by binding) | rejected?                   |
+| `untrusted_build_command` | one file (verified by hash) | one file (verified by hash)             | one file (verified by hash) |
 
 ### 4.1 Common Keys
 
