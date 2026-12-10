@@ -15,7 +15,7 @@ from cyclopts.validators import Number
 from rich.console import Console
 
 from lxx.cli.progress import pick_progress, print_plain
-from lxx.cli.status import phase_details
+from lxx.cli.status import phase_details, widest_label
 from lxx.decks.build import build_deck
 from lxx.decks.cut import TransformError
 from lxx.decks.errors import BuildError, UnknownInput
@@ -131,7 +131,13 @@ def build_and_report(
             say(str(finding))
         return FAILED
 
-    progress = pick_progress(err, phase_details(loaded, encoding), clock, quiet=quiet)
+    progress = pick_progress(
+        err,
+        phase_details(loaded, encoding),
+        clock,
+        quiet=quiet,
+        label_width=widest_label(loaded),
+    )
     try:
         with progress:
             built = build_deck(

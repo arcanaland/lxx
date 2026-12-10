@@ -336,3 +336,16 @@ def test_a_terminal_sees_progress_then_status_lines(
     assert stdout.getvalue().endswith(f"  {SLUG}.tarotdeck\n")
     for name in (str(s.scans), "front-of-the-fool", "the-back"):
         assert name not in shown
+
+
+def test_the_bar_stays_put_as_labels_change_length(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = setup(tmp_path, monkeypatch)
+    terminal = io.StringIO()
+    err = Console(file=terminal, force_terminal=True, width=200, color_system=None)
+    assert build_and_report(s.recipe, {}, s.out, err, io.StringIO()) == OK
+    frames = [f for f in terminal.getvalue().split("\r") if "Writing " in f]
+    labels = {f.split("Writing ", 1)[1].split("  ", 1)[0] for f in frames}
+    assert len({len(label) for label in labels}) > 1, labels
+    assert len({f.index("Writing ") - f.find("━") for f in frames if "━" in f}) == 1

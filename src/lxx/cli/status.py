@@ -10,6 +10,7 @@ from rich.text import Text
 from lxx.decks.build import Built
 from lxx.decks.plan import summarize_deck
 from lxx.decks.progress import Phase, Step
+from lxx.recipes.build import AssembleDeck
 from lxx.recipes.encoding import Encoding, PngEncoding, WebpEncoding
 from lxx.recipes.load import Loaded
 
@@ -66,6 +67,17 @@ def phase_details(loaded: Loaded, override: Encoding | None) -> dict[Phase, str]
         out["writing"] = f"{summary.entries} entries × {heights}, {encoding}"
 
     return out
+
+
+def widest_label(loaded: Loaded) -> int:
+    """The longest entry label a deck build shows, or 0 if its build isn't a deck"""
+    method = loaded.recipe.build
+
+    if not isinstance(method, AssembleDeck):
+        return 0
+
+    entries = (e for s in method.images for e in loaded.cards[s.input].entries())
+    return max((len(entry.label) for entry in entries), default=0)
 
 
 def _encoding_label(encoding: Encoding) -> str:

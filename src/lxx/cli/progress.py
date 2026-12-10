@@ -36,14 +36,19 @@ type BuildProgress = LiveProgress | LogProgress | SilentProgress
 
 
 def pick_progress(
-    console: Console, details: dict[Phase, str], clock: Callable[[], float], *, quiet: bool
+    console: Console,
+    details: dict[Phase, str],
+    clock: Callable[[], float],
+    *,
+    quiet: bool,
+    label_width: int = 0,
 ) -> BuildProgress:
     """How a build shows its progress and its summary"""
     if quiet:
         return SilentProgress()
 
     if console.is_terminal:
-        return LiveProgress(console, details, clock)
+        return LiveProgress(console, details, clock, label_width)
 
     return LogProgress(console, details, clock)
 
@@ -68,9 +73,14 @@ class LiveProgress:
     """For fancy terminals"""
 
     def __init__(
-        self, console: Console, details: dict[Phase, str], clock: Callable[[], float]
+        self,
+        console: Console,
+        details: dict[Phase, str],
+        clock: Callable[[], float],
+        label_width: int = 0,
     ) -> None:
         self._console, self._details, self._clock = console, details, clock
+        self._label_width = label_width
         self._progress = Progress(
             TextColumn("{task.description}"),
             BarColumn(bar_width=30),
@@ -98,7 +108,7 @@ class LiveProgress:
 
         self._progress.update(
             self._task,
-            description=f"{verb} {step.label}" if step.label else verb,
+            description=f"{verb} {step.label:<{self._label_width}}" if step.label else verb,
             completed=step.done,
             total=step.total or None,
             count=count_text(step),
