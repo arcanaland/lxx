@@ -17,7 +17,7 @@ ALLOWED: dict[str, set[str]] = {
     "recipes": {"recipes", "arcana", "archive", "images.geometry", "images.hashes"},
     "inputs": {"inputs", "images"},
     "esoterica": {"esoterica", "recipes"},
-    "decks": {"decks", "recipes", "images", "inputs", "arcana"},
+    "decks": {"decks", "recipes", "images", "inputs", "arcana", "archive"},
 }
 
 
