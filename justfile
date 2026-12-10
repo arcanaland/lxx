@@ -6,6 +6,9 @@ check: lint test
 test:
     uv run --frozen pytest -q
 
+run *ARGS:
+  uv run lxx {{ARGS}}
+
 # Rewrite Python and Markdown in place
 fmt:
     uv run --frozen ruff format

@@ -18,7 +18,7 @@ def root(env: Mapping[str, str] | None = None) -> Path:
     """$LXX_INPUT_DIR"""
     value = (os.environ if env is None else env).get(ROOT_VARIABLE, "")
     if not value:
-        raise InputError(f"No {ROOT_VARIABLE} in environment. Set it to your inputs dir.")
+        raise InputError(f"no input directory: pass --input-dir or set ${ROOT_VARIABLE}")
     return Path(value)
 
 
@@ -26,6 +26,7 @@ def resolve(directory: Path) -> Path:
     resolved = directory.expanduser().resolve()
 
     if not resolved.is_dir():
-        raise InputError(f"{ROOT_VARIABLE} isn't a directory")
+        # The path itself isn't quoted: a builder's directory names can name the work
+        raise InputError("the input directory isn't a directory")
 
     return resolved

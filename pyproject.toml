@@ -5,6 +5,7 @@ description = "Create tarot decks and esoterica packs from your personal library
 requires-python = "==3.14.*"
 dependencies = [
     "arcana-tarot==0.5.2",
+    "cyclopts~=5.7",
     "esoterica-corpus",
     "esoterica-spec",
     "mobi==0.4.1",
@@ -12,8 +13,12 @@ dependencies = [
     "packaging>=24",
     "pillow==13.0.0",
     "pydantic>=2",
+    "rich~=15.0",
     "tomli-w~=1.2",
 ]
+
+[project.scripts]
+lxx = "lxx.cli:app"
 
 [project.entry-points."esoterica.extractors"]
 mobi6-html = "lxx.esoterica.extractors:Mobi6Html"
@@ -66,6 +71,7 @@ type = "layers"
 containers = ["lxx"]
 exhaustive = true
 layers = [
+    "cli",
     "decks | esoterica",
     "inputs | recipes",
     "images | arcana | archive | hashes | workers",
@@ -110,6 +116,12 @@ name = "Only one module imports libarcana"
 type = "protected"
 protected_modules = ["arcana_tarot"]
 allowed_importers = ["lxx.arcana"]
+
+[[tool.importlinter.contracts]]
+name = "Only the cli knows the terminal"
+type = "protected"
+protected_modules = ["cyclopts", "rich"]
+allowed_importers = ["lxx.cli"]
 
 [[tool.importlinter.contracts]]
 name = "Only the store imports sqlite"
