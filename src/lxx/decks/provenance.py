@@ -18,8 +18,9 @@ from PIL import features
 
 from lxx.images.hashes import PixelHash
 from lxx.images.scale import FILTER, WIDTH_RULE
-from lxx.recipes.build import AssembleDeck, Encoding, PngEncoding, WebpEncoding
+from lxx.recipes.build import AssembleDeck
 from lxx.recipes.cards import ExactEntry
+from lxx.recipes.encoding import Encoding, PngEncoding, WebpEncoding
 from lxx.recipes.manifest import Recipe
 
 FORMAT: Final = 1

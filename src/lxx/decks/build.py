@@ -8,6 +8,7 @@ import shutil
 import tempfile
 from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Final, Literal
@@ -16,24 +17,18 @@ from lxx.archive import DECK_MIMETYPE, write_zip, zip_size
 from lxx.decks import provenance
 from lxx.decks.content import deck_content_digest, has_unhashable_character, image_path
 from lxx.decks.cut import apply
-from lxx.decks.find import check_present, pixels_of
+from lxx.decks.find import find_card, require_cards
 from lxx.images.bindings import pixel_hash
 from lxx.images.decode import RGBA
 from lxx.images.hashes import PixelHash
 from lxx.images.scale import encode_png, encode_webp, scale
 from lxx.inputs.directory import resolve, root
-from lxx.inputs.index import Index, first_with
+from lxx.inputs.index import PixelIndex, first_with
 from lxx.inputs.store import cache_dir
 from lxx.recipes import package
-from lxx.recipes.build import (
-    AssembleDeck,
-    AssemblePack,
-    Encoding,
-    Hatch,
-    PngEncoding,
-    WebpEncoding,
-)
+from lxx.recipes.build import AssembleDeck, AssemblePack, Hatch
 from lxx.recipes.cards import ExactEntry
+from lxx.recipes.encoding import Encoding, PngEncoding, WebpEncoding
 from lxx.recipes.inputs import BuildLocal, Fetched
 from lxx.recipes.load import Loaded
 from lxx.recipes.manifest import Recipe
@@ -126,7 +121,7 @@ def build_deck(
     out: Path,
     inputs: Mapping[str, Path] | None = None,
     progress: Progress = _quiet,
-    index: Index | None = None,
+    index: PixelIndex | None = None,
     jobs: int = 1,
     input_dir: Path | None = None,
     encoding: Encoding | None = None,
@@ -136,73 +131,72 @@ def build_deck(
     `encoding` replaces the recipe's [build.deck.encoding]. It changes the package file, never
     the deck's content.
     """
-    if index is None:
-        with Index.open() as opened:
-            return build_deck(loaded, out, inputs, progress, opened, jobs, input_dir, encoding)
+    with nullcontext(index) if index is not None else PixelIndex.open() as pixel_index:
+        recipe, given = loaded.recipe, dict(inputs or {})
+        method = deck_method(recipe)
+        encoding = deck_encoding(method, encoding)
+        _check_out(loaded.directory, out)
+        directories = _directories(recipe, given, input_dir)
+        _check_files(method)
+        _check_paths(loaded, method)
 
-    recipe, given = loaded.recipe, dict(inputs or {})
-    method = deck_method(recipe)
-    encoding = deck_encoding(method, encoding)
-    _check_out(loaded.directory, out)
-    directories = _directories(recipe, given, input_dir)
-    _check_files(method)
-    _check_paths(loaded, method)
+        def indexing(done: int, total: int) -> None:
+            progress(Step("indexing", done, total))
 
-    def indexing(done: int, total: int) -> None:
-        progress(Step("indexing", done, total))
-
-    for image_set in method.images:
-        cards = loaded.cards[image_set.input]
-        check_present(cards, directories[image_set.input], index, jobs=jobs, progress=indexing)
-
-    recipe_sha256 = package.sha256(loaded.directory)
-    slug = recipe.recipe.slug
-    out.mkdir(parents=True, exist_ok=True)
-    (cache := cache_dir() / "build").mkdir(parents=True, exist_ok=True)
-    staging = Path(tempfile.mkdtemp(prefix="lxx-build-", dir=cache))
-    try:
-        deck = staging / slug
-        written = _write_deck(
-            loaded, method, encoding, directories, deck, index, progress, jobs
-        )
-        content = deck_content_digest(written.files, written.images())
-
-        cards = sum(len(loaded.cards[s.input].card) for s in method.images)
-        backs = sum(len(loaded.cards[s.input].back) for s in method.images)
-        warnings = _check_expect(recipe, content, cards, backs)
-
-        container = staging / f"{slug}.tarotdeck"
-        sha256 = _pack(_container_entries(deck), container, progress)
-
-        record = staging / f"{slug}.provenance.toml"
-        record.write_bytes(
-            provenance.render(
-                recipe,
-                method,
-                encoding,
-                recipe_sha256,
-                provenance.Output(content=content, sha256=sha256),
-                written.records,
+        for image_set in method.images:
+            cards = loaded.cards[image_set.input]
+            require_cards(
+                cards, directories[image_set.input], pixel_index, jobs=jobs, progress=indexing
             )
+
+        recipe_sha256 = package.sha256(loaded.directory)
+        slug = recipe.recipe.slug
+        out.mkdir(parents=True, exist_ok=True)
+        (cache := cache_dir() / "build").mkdir(parents=True, exist_ok=True)
+        staging = Path(tempfile.mkdtemp(prefix="lxx-build-", dir=cache))
+        try:
+            deck = staging / slug
+            written = _write_deck(
+                loaded, method, encoding, directories, deck, pixel_index, progress, jobs
+            )
+            content = deck_content_digest(written.files, written.images())
+
+            cards = sum(len(loaded.cards[s.input].card) for s in method.images)
+            backs = sum(len(loaded.cards[s.input].back) for s in method.images)
+            warnings = _check_expect(recipe, content, cards, backs)
+
+            container = staging / f"{slug}.tarotdeck"
+            sha256 = _pack(_container_entries(deck), container, progress)
+
+            record = staging / f"{slug}.provenance.toml"
+            record.write_bytes(
+                provenance.render(
+                    recipe,
+                    method,
+                    encoding,
+                    recipe_sha256,
+                    provenance.Output(content=content, sha256=sha256),
+                    written.records,
+                )
+            )
+
+            finals = _publish((deck, container, record), out)
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+
+        return Built(
+            slug=slug,
+            deck=finals[0],
+            container=finals[1],
+            provenance=finals[2],
+            sha256=sha256,
+            content=content,
+            encoding=encoding,
+            cards=cards,
+            backs=backs,
+            heights=tuple(method.deck.heights),
+            warnings=warnings,
         )
-
-        finals = _publish((deck, container, record), out)
-    finally:
-        shutil.rmtree(staging, ignore_errors=True)
-
-    return Built(
-        slug=slug,
-        deck=finals[0],
-        container=finals[1],
-        provenance=finals[2],
-        sha256=sha256,
-        content=content,
-        encoding=encoding,
-        cards=cards,
-        backs=backs,
-        heights=tuple(method.deck.heights),
-        warnings=warnings,
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -314,7 +308,7 @@ def _write_deck(
     encoding: Encoding,
     directories: Mapping[str, Path],
     deck: Path,
-    index: Index,
+    index: PixelIndex,
     progress: Progress,
     jobs: int,
 ) -> _Written:
@@ -342,7 +336,7 @@ def _write_deck(
         pixels_out = result.pixels_out
         if pixels_out is None:
             # Changed since it was indexed: find it again, rescanning once
-            pixels_out = _write_entry(pixels_of(job.entry, job.directory, index), job)
+            pixels_out = _write_entry(find_card(job.entry, job.directory, index), job)
         out[job.entry.identity] = pixels_out
         done += len(heights)
         progress(Step("writing", done, total, job.entry.label))

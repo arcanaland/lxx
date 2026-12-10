@@ -21,7 +21,7 @@ from lxx.decks.build import BuildError, Built, Step, UnknownInput, as_finished, 
 from lxx.decks.find import CardNotFound
 from lxx.images.bindings import pixel_hash
 from lxx.images.decode import decode
-from lxx.recipes.build import Encoding, PngEncoding, WebpEncoding
+from lxx.recipes.encoding import Encoding, PngEncoding, WebpEncoding
 from lxx.recipes.load import load
 
 # A change here means every deck's content changed: see test_scale's pinned pixels first
