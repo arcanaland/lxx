@@ -13,7 +13,8 @@ SRC = Path(__file__).parent.parent / "src" / "lxx"
 ALLOWED: dict[str, set[str]] = {
     "images": {"images"},
     "arcana": set(),
-    "recipes": {"recipes", "arcana", "images.geometry", "images.hashes"},
+    "archive": set(),
+    "recipes": {"recipes", "arcana", "archive", "images.geometry", "images.hashes"},
     "inputs": {"inputs", "images"},
     "esoterica": {"esoterica", "recipes"},
     "decks": {"decks", "recipes", "images", "inputs", "arcana"},
