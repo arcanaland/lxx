@@ -107,7 +107,7 @@ class PngEncoding(Strict):
     """8-bit RGBA PNG at a zlib level"""
 
     format: Literal["png"]
-    level: Annotated[int, Field(ge=0, le=9)] = 9
+    level: Annotated[int, Field(ge=0, le=9)] = 6
 
 
 class WebpEncoding(Strict):
@@ -151,8 +151,9 @@ class Deck(Strict):
         list[Annotated[int, Field(gt=0)]], Field(min_length=1), AfterValidator(_unique)
     ]
     files: list[Include] = Field(default_factory=list)
-    encoding: Encoding = PngEncoding(format="png")
-    """How every height's images are encoded. Without the table, PNG at level 9."""
+    encoding: Encoding
+    """How every height's images are encoded. Required: it fixes the deck's bytes, and only
+    the recipe's author knows whether the deck should be small or lossless."""
 
     def includes(self) -> Iterator[tuple[Key, str]]:
         yield ("manifest",), self.manifest

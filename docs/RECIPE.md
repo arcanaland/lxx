@@ -354,6 +354,9 @@ manifest = "deck.toml"
 files = ["ATTRIBUTION.md"]
 heights = [2400, 1200]
 
+[build.deck.encoding]
+format = "webp"
+
 [[build.images]]
 input = "scans"
 binding = "lxx-pixels/1"
@@ -370,7 +373,7 @@ The mask's bounds and the crop are in pixel edges of the rotated source image: p
 
 **Scaling.** An entry `w` pixels wide and `h` tall is scaled to height `H` and width `w·H/h` rounded half up, and at least 1. An entry already `H` tall is written unscaled. Scaling uses a Lanczos filter over alpha-premultiplied color, so a transparent pixel's color never bleeds into the visible ones beside it.
 
-**The encoding.** Every image of a deck has one encoding, chosen by `[build.deck.encoding]` ([§5.2.1](#521-builddeck)), and it fixes the package's bytes. A PNG is 8-bit RGBA, opaque or not, at the table's zlib level, with no chunks but `IHDR`, `IDAT` and `IEND`. A WebP is a still image with no metadata: lossless (`VP8L`), or lossy at the table's quality, with its alpha stored losslessly. The color of a fully transparent pixel in a WebP is unspecified. Without the table, a deck is PNG at level 9.
+**The encoding.** Every image of a deck has one encoding, chosen by `[build.deck.encoding]` ([§5.2.1](#521-builddeck)), and it fixes the package's bytes. A PNG is 8-bit RGBA, opaque or not, at the table's zlib level, with no chunks but `IHDR`, `IDAT` and `IEND`. A WebP is a still image with no metadata: lossless (`VP8L`), or lossy at the table's quality, with its alpha stored losslessly. The color of a fully transparent pixel in a WebP is unspecified.
 
 **The package.** A deck's package file is a `.tarotdeck` container (DECK.md §2.4). It holds the manifest as `deck.toml`, each of `[build.deck].files` at its included path, and each image at `h<height>/<asset path>` with its encoding's extension. A file in `files` MUST NOT be `deck.toml` or `mimetype`, lie under an `h<height>/` the build writes, or be listed twice. The container is a zip built by the recipe package's rule ([§10](#10-the-recipe-package)), except that its first entry is `mimetype`, holding `application/vnd.arcana-land.tarotdeck+zip`, before the rest in sorted order.
 
@@ -383,13 +386,13 @@ The mask's antialiasing, the filter's exact weights and the PNG and WebP encoder
 | `manifest` | included path           | yes      | The deck's manifest                  |
 | `heights`  | array of integers > 0   | yes      | Unique with at least 1               |
 | `files`    | array of included paths | no       | Files copied unchanged into the deck |
-| `encoding` | table                   | no       | How the images are encoded           |
+| `encoding` | table                   | yes      | How the images are encoded           |
 
 `[build.deck.encoding]` has a `format`, `"png"` or `"webp"`, and that format's keys. A builder MUST refuse any other key.
 
 | Format   | Key        | Type              | Default | Meaning                                                      |
 | -------- | ---------- | ----------------- | ------- | ------------------------------------------------------------ |
-| `"png"`  | `level`    | integer, 0–9      | 9       | The zlib compression level                                   |
+| `"png"`  | `level`    | integer, 0–9      | 6       | The zlib compression level                                   |
 | `"webp"` | `lossless` | boolean           | false   | Lossless rather than lossy                                   |
 | `"webp"` | `quality`  | integer, 0–100    | 90      | Lossy: the quality. Lossless: the effort spent compressing   |
 | `"webp"` | `method`   | integer, 0–6      | 4       | The encoder's speed against size: 0 is fastest, 6 smallest   |
@@ -847,6 +850,9 @@ method = "assemble-deck/1"
 manifest = "deck.toml"
 files = ["ATTRIBUTION.md"]
 heights = [2400, 1200]
+
+[build.deck.encoding]
+format = "webp"
 
 [[build.images]]
 input = "scans"

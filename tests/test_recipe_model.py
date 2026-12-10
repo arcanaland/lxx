@@ -346,15 +346,14 @@ def test_rejected_deck_values(patch: PatchOp, key: str) -> None:
     assert only(DECK, patch).key == key
 
 
-def test_a_deck_without_an_encoding_is_png_at_level_9() -> None:
-    build = parse(DECK.data()).build
-    assert isinstance(build, AssembleDeck)
-    assert build.deck.encoding == PngEncoding(format="png", level=9)
+def test_a_deck_must_choose_its_encoding() -> None:
+    assert only(DECK, remove("/build/deck/encoding")).key == "build.deck.encoding"
 
 
 @pytest.mark.parametrize(
     ("encoding", "expected"),
     [
+        ({"format": "png"}, PngEncoding(format="png", level=6)),
         ({"format": "png", "level": 0}, PngEncoding(format="png", level=0)),
         (
             {"format": "webp"},
