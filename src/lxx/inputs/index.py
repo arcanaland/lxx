@@ -42,7 +42,7 @@ class RefreshCounts:
     unreadable: int = 0
 
 
-class Index:
+class PixelIndex:
     """The index of files in the input directories"""
 
     def __init__(self, path: Path) -> None:
