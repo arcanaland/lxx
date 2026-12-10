@@ -23,11 +23,16 @@ def schema_version(schema: str) -> int:
     return int.from_bytes(digest[:4], "big") & 0x7FFF_FFFF or 1
 
 
-def default_index_path(env: Mapping[str, str] | None = None) -> Path:
+def cache_dir(env: Mapping[str, str] | None = None) -> Path:
+    """lxx's directory under $XDG_CACHE_HOME"""
     cache = (os.environ if env is None else env).get("XDG_CACHE_HOME", "")
     base = Path(cache) if cache and Path(cache).is_absolute() else Path.home() / ".cache"
 
-    return base / "lxx" / "index.sqlite"
+    return base / "lxx"
+
+
+def default_index_path(env: Mapping[str, str] | None = None) -> Path:
+    return cache_dir(env) / "index.sqlite"
 
 
 def _under(directory: Path) -> tuple[str, str]:
