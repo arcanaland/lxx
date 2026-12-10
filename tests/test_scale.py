@@ -106,10 +106,13 @@ def _pinned_input() -> RGBA:
 
 
 def test_png_level_is_the_recipes_choice() -> None:
-    data = encode_png(_pinned_input(), 1)
-    assert hashlib.sha256(data).hexdigest() == (
-        "f262be171fc4a61d6f8963f5e807849465210ff36ec3acec17bd2cfe75090b7a"
-    )
+    rgba = _pinned_input()
+    fast, slow = encode_png(rgba, 1), encode_png(rgba, 9)
+    assert fast != slow
+
+    for data in (fast, slow):
+        with Image.open(io.BytesIO(data)) as decoded:
+            assert np.array_equal(np.asarray(decoded.convert("RGBA")), rgba)
 
 
 def _webp_chunks(data: bytes) -> list[bytes]:
