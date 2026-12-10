@@ -25,6 +25,10 @@ method = "assemble-deck/1"
 manifest = "deck.toml"
 heights = [2400, 1200, 750]
 
+[build.deck.encoding]
+format = "png"
+level = 9
+
 [[build.images]]
 input = "scans"
 binding = "lxx-pixels/1"
@@ -33,4 +37,4 @@ cards = "cards.toml"
 [expect]
 cards = 1
 backs = 1
-sha256 = "7777777777777777777777777777777777777777777777777777777777777777"
+content = "7777777777777777777777777777777777777777777777777777777777777777"

@@ -14,6 +14,7 @@ from pydantic import (
     model_validator,
 )
 
+from lxx.recipes.encoding import Encoding
 from lxx.recipes.inputs import Name
 from lxx.recipes.terms import Binding, Extractor, Method, Parser, terms, unknown
 from lxx.recipes.toml import Count, Include, Key, Sha256, Strict, Text, fail, tag
@@ -40,7 +41,11 @@ class ExtractHatch(Strict):
 
 
 def _extract(value: object) -> str:
-    return tag("hatch") if isinstance(value, dict | ExtractHatch) else tag("term")
+    match value:
+        case dict() | ExtractHatch():
+            return tag("hatch")
+        case _:
+            return tag("term")
 
 
 Extract = Annotated[
@@ -111,6 +116,9 @@ class Deck(Strict):
         list[Annotated[int, Field(gt=0)]], Field(min_length=1), AfterValidator(_unique)
     ]
     files: list[Include] = Field(default_factory=list)
+    encoding: Encoding | None = None
+    """The author's default for how every height's images are encoded, which a builder may
+    override. Without either, PNG at level 6. It changes the deck's file but not its content."""
 
     def includes(self) -> Iterator[tuple[Key, str]]:
         yield ("manifest",), self.manifest
@@ -162,26 +170,24 @@ class Hatch(Strict):
 
 
 def _one_of(value: object) -> object:
-    # Settles the tag before the union sees it, so each refusal has its own message
-    if not isinstance(value, dict):
-        return value
-
-    if ("method" in value) == (HATCH in value):
-        raise fail(f"[build] has exactly one of method or {HATCH}")
-
-    if "method" in value and value["method"] not in terms(Method):
-        raise fail(unknown(Method), ("method",))
-
+    match value:
+        case dict() if ("method" in value) == (HATCH in value):
+            raise fail(f"[build] has exactly one of method or {HATCH}")
+        case {"method": method} if method not in terms(Method):
+            raise fail(unknown(Method), ("method",))
     return value
 
 
 def _method(value: object) -> str | None:
-    if isinstance(value, Hatch) or (isinstance(value, dict) and HATCH in value):
-        return tag("hatch")
-
-    method = value.get("method") if isinstance(value, dict) else getattr(value, "method", None)
-
-    return tag(method) if isinstance(method, str) else None
+    match value:
+        case Hatch():
+            return tag("hatch")
+        case dict() if HATCH in value:
+            return tag("hatch")
+        case {"method": str() as method} | object(method=str() as method):
+            return tag(method)
+        case _:
+            return None
 
 
 Build = Annotated[

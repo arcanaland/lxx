@@ -83,12 +83,25 @@ def counts_fit_the_output(recipe: Recipe) -> Iterator[Finding]:
             yield _error(("expect", key), "a deck's counts are cards and backs")
 
 
+def expect_fits_the_method(recipe: Recipe) -> Iterator[Finding]:
+    """A pack is checked by its file's hash, and a deck by its content digest"""
+    if recipe.expect is None:
+        return
+
+    match recipe.build:
+        case AssembleDeck() if recipe.expect.sha256 is not None:
+            yield _error(("expect", "sha256"), "a deck is checked by [expect].content")
+        case AssemblePack() if recipe.expect.content is not None:
+            yield _error(("expect", "content"), "[expect].content is for decks")
+
+
 RULES: Final[tuple[Callable[[Recipe], Iterator[Finding]], ...]] = (
     unique_names,
     method_builds_the_output,
     reads_are_sound,
     accepted_fits_the_use,
     counts_fit_the_output,
+    expect_fits_the_method,
 )
 
 

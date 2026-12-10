@@ -86,6 +86,7 @@ class Expect(Strict):
     __pydantic_extra__: dict[str, Count] = Field(init=False)  # ty: ignore[incompatible-mutable-override]
 
     sha256: Sha256 | None = None
+    content: Sha256 | None = None
 
     @property
     def counts(self) -> dict[str, int]:
