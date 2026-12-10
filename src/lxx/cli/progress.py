@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 from typing import Final, Self
 
 from rich.console import Console
@@ -11,20 +12,54 @@ from rich.progress import BarColumn, Progress, TaskID, TextColumn, TimeElapsedCo
 from lxx.cli.status import (
     DOING_VERBS,
     VERB_WIDTH,
+    built_line,
     count_text,
     finished_line,
     status_line,
     styled_status,
     total_text,
 )
+from lxx.decks.build import Built
 from lxx.decks.progress import Phase, Step
 
 HEARTBEAT: Final = 10.0
 """Seconds between plain progress lines within one phase"""
 
 
-def no_progress(step: Step) -> None:
-    pass
+def print_plain(console: Console, line: str) -> None:
+    """Print a line as it is, unstyled"""
+    # A key path such as [build.deck] would be read as Rich markup
+    console.print(line, markup=False, highlight=False, soft_wrap=True)
+
+
+type BuildProgress = LiveProgress | LogProgress | SilentProgress
+
+
+def pick_progress(
+    console: Console, details: dict[Phase, str], clock: Callable[[], float], *, quiet: bool
+) -> BuildProgress:
+    """How a build shows its progress and its summary on `console`"""
+    if quiet:
+        return SilentProgress()
+    if console.is_terminal:
+        return LiveProgress(console, details, clock)
+    return LogProgress(console, details, clock)
+
+
+class SilentProgress:
+    """--quiet: no progress and no summary"""
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        pass
+
+    def step(self, step: Step) -> None:
+        pass
+
+    def finished(self, built: Built, out: Path) -> None:
+        pass
 
 
 class LiveProgress:
@@ -72,17 +107,21 @@ class LiveProgress:
             line = finished_line(step, self._details, self._clock() - self._started)
             self._console.print(styled_status(line), soft_wrap=True)
 
+    def finished(self, built: Built, out: Path) -> None:
+        self._console.print()
+        self._console.print(styled_status(built_line(built, out)), soft_wrap=True)
+
 
 class LogProgress:
     """Lines for a log: a phase's start, its count every `HEARTBEAT` seconds, and its end"""
 
     def __init__(
         self,
-        say: Callable[[str], None],
+        console: Console,
         details: dict[Phase, str],
         clock: Callable[[], float],
     ) -> None:
-        self._say, self._details, self._clock = say, details, clock
+        self._console, self._details, self._clock = console, details, clock
         self._phase: Phase | None = None
         self._ended = True
         self._started = self._last = 0.0
@@ -98,10 +137,13 @@ class LogProgress:
         if step.phase != self._phase or self._ended:
             self._phase, self._ended = step.phase, False
             self._started = self._last = now
-            self._say(status_line(DOING_VERBS[step.phase], total_text(step)))
+            print_plain(self._console, status_line(DOING_VERBS[step.phase], total_text(step)))
         elif now - self._last >= HEARTBEAT and step.done < step.total:
             self._last = now
-            self._say(status_line(DOING_VERBS[step.phase], count_text(step)))
+            print_plain(self._console, status_line(DOING_VERBS[step.phase], count_text(step)))
         if step.done >= step.total:
             self._ended = True
-            self._say(finished_line(step, self._details, now - self._started))
+            print_plain(self._console, finished_line(step, self._details, now - self._started))
+
+    def finished(self, built: Built, out: Path) -> None:
+        print_plain(self._console, built_line(built, out))

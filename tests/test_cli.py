@@ -276,6 +276,15 @@ def test_an_unknown_input_is_a_usage_error(
     assert "--input x: not a build-local image input" in capsys.readouterr().err
 
 
+def test_an_input_takes_one_name_and_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = setup(tmp_path, monkeypatch)
+    with pytest.raises(SystemExit) as caught:
+        _lxx("build", str(s.recipe), "--input", f"scans={s.scans}", f"more={s.scans}")
+    assert caught.value.code == USAGE
+
+
 @pytest.mark.parametrize("value", ["scans", "=somewhere", "scans="])
 def test_a_malformed_input_is_a_usage_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str

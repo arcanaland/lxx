@@ -19,6 +19,7 @@ from lxx.archive import DECK_MIMETYPE
 from lxx.decks.build import Built, build_deck
 from lxx.decks.errors import BuildError, UnknownInput
 from lxx.decks.find import CardNotFound
+from lxx.decks.plan import DeckSummary, summarize_deck
 from lxx.decks.progress import Step
 from lxx.images.bindings import pixel_hash
 from lxx.images.decode import decode
@@ -504,3 +505,15 @@ def test_every_missing_entry_is_named_before_anything_is_built(
         _build(s)
     lines = str(caught.value).splitlines()
     assert [line.split(":")[0] for line in lines] == ["card major_arcana.00", "back default"]
+
+
+def test_a_summary_reads_the_recipe_and_the_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = setup(tmp_path, monkeypatch)
+    loaded = load(s.recipe)
+    webp = WebpEncoding(format="webp")
+    assert summarize_deck(loaded) == DeckSummary(
+        2, (120, 60), PngEncoding(format="png", level=9)
+    )
+    assert summarize_deck(loaded, webp) == DeckSummary(2, (120, 60), webp)

@@ -42,6 +42,27 @@ class DeckPlan:
         return sum(len(self.loaded.cards[s.input].back) for s in self.method.images)
 
 
+@dataclass(frozen=True, slots=True)
+class DeckSummary:
+    """What a deck build writes, read from its recipe before any input is checked"""
+
+    entries: int
+    heights: tuple[int, ...]
+    encoding: Encoding
+
+
+def summarize_deck(loaded: Loaded, encoding: Encoding | None = None) -> DeckSummary | None:
+    """What the recipe's deck build writes, or None if its build isn't a deck"""
+    method = loaded.recipe.build
+    if not isinstance(method, AssembleDeck):
+        return None
+    return DeckSummary(
+        entries=sum(len(loaded.cards[s.input].entries()) for s in method.images),
+        heights=tuple(method.deck.heights),
+        encoding=deck_encoding(method, encoding),
+    )
+
+
 def plan_deck(
     loaded: Loaded,
     out: Path,

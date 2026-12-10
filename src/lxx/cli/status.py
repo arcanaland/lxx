@@ -8,9 +8,8 @@ from typing import Final
 from rich.text import Text
 
 from lxx.decks.build import Built
-from lxx.decks.plan import deck_encoding
+from lxx.decks.plan import summarize_deck
 from lxx.decks.progress import Phase, Step
-from lxx.recipes.build import AssembleDeck
 from lxx.recipes.encoding import Encoding, PngEncoding, WebpEncoding
 from lxx.recipes.load import Loaded
 
@@ -58,12 +57,11 @@ def phase_details(loaded: Loaded, override: Encoding | None) -> dict[Phase, str]
     """What a finished phase's line says beside its count, from the recipe"""
     slug = loaded.recipe.recipe.slug
     out: dict[Phase, str] = {"packing": f"{slug}.tarotdeck"}
-    build = loaded.recipe.build
-    if isinstance(build, AssembleDeck):
-        entries = sum(len(loaded.cards[s.input].entries()) for s in build.images)
-        heights = " ".join(f"h{h}" for h in build.deck.heights)
-        encoding = _encoding_label(deck_encoding(build, override))
-        out["writing"] = f"{entries} entries × {heights}, {encoding}"
+    summary = summarize_deck(loaded, override)
+    if summary is not None:
+        heights = " ".join(f"h{h}" for h in summary.heights)
+        encoding = _encoding_label(summary.encoding)
+        out["writing"] = f"{summary.entries} entries × {heights}, {encoding}"
     return out
 
 
