@@ -23,3 +23,16 @@ lint:
     uv run --frozen lint-imports --no-cache
     uv run --frozen rumdl check .
     ./scripts/slop-guard.sh
+
+# Build REV from a clean worktree and check it is ready to tag
+release-check rev="origin/main":
+    ./scripts/release.sh check {{rev}}
+
+# Check REV, then tag it v<version> and push the tag, which publishes the release
+[confirm("Tag and push? CI publishes a GitHub Release from the tag. [y/N]")]
+release rev="origin/main":
+    ./scripts/release.sh tag {{rev}}
+
+# Check a published release against a local build of its tag, and install it three ways
+release-verify version:
+    ./scripts/release.sh verify {{version}}

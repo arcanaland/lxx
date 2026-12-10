@@ -1,13 +1,13 @@
 [project]
 name = "lxx"
-version = "0"
+version = "0.2.0"
 description = "Create tarot decks and esoterica packs from your personal library"
 requires-python = "==3.14.*"
 dependencies = [
     "arcana-tarot==0.5.2",
     "cyclopts~=5.7",
-    "esoterica-corpus",
-    "esoterica-spec",
+    "esoterica-corpus @ git+https://github.com/arcanaland/esoterica@3ef548c775f532b02001900790e0640cfc95d108#subdirectory=packages/esoterica-corpus",
+    "esoterica-spec @ git+https://github.com/arcanaland/esoterica@3ef548c775f532b02001900790e0640cfc95d108#subdirectory=packages/esoterica-spec",
     "mobi==0.4.1",
     "numpy==2.5.5",
     "packaging>=24",
@@ -27,18 +27,31 @@ mobi6-html = "lxx.esoterica.extractors:Mobi6Html"
 spans = "lxx.esoterica.spans:SpanParser"
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
+
+# esoterica isn't on PyPI, so its pins are git URLs in the metadata itself.
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/lxx"]
 
+# Listed, so nothing untracked or cached in the checkout ships.
+[tool.hatch.build.targets.sdist]
+include = [
+    "/CHANGELOG.md",
+    "/LICENSE",
+    "/README.md",
+    "/docs",
+    "/pyproject.toml",
+    "/src",
+    "/tests",
+    "/uv.lock",
+]
+
 [tool.uv.workspace]
 members = []
-
-[tool.uv.sources]
-esoterica-corpus = { git = "https://github.com/arcanaland/esoterica", rev = "3ef548c775f532b02001900790e0640cfc95d108", subdirectory = "packages/esoterica-corpus" }
-esoterica-spec = { git = "https://github.com/arcanaland/esoterica", rev = "3ef548c775f532b02001900790e0640cfc95d108", subdirectory = "packages/esoterica-spec" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

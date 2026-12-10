@@ -744,7 +744,7 @@ identifier = "org.example/esoterica/example-tarot-meanings"
 version = "1.0"
 
 [requires]
-lxx = ">=0"
+lxx = ">=0.2"
 
 [[input]]
 name = "book"
@@ -868,7 +868,7 @@ identifier = "org.example/deck/example-tarot"
 version = "1.0.0"
 
 [requires]
-lxx = ">=0"
+lxx = ">=0.2"
 
 [[input]]
 name = "scans"
