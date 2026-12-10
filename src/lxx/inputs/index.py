@@ -7,7 +7,6 @@ import logging
 import os
 import stat
 from collections.abc import Callable, Iterable, Iterator
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
@@ -18,6 +17,7 @@ from lxx.images.decode import RGBA, DecodeError, decode, is_image
 from lxx.images.hashes import PixelHash
 from lxx.inputs.directory import resolve
 from lxx.inputs.store import Row, Store, default_index_path
+from lxx.workers import map_unordered
 
 log = logging.getLogger(__name__)
 
@@ -96,7 +96,7 @@ class PixelIndex:
                 counts.images += 1
 
         progress(0, len(to_read))
-        for done, row in enumerate(_map(read_file, to_read, jobs), 1):
+        for done, (_, row) in enumerate(map_unordered(read_file, to_read, jobs), 1):
             if row is None:
                 counts.unreadable += 1
             else:
@@ -195,15 +195,6 @@ def read_file(path: Path) -> Row | None:
         pixels=pixels,
         failure=failure,
     )
-
-
-def _map[T, R](function: Callable[[T], R], items: list[T], jobs: int) -> Iterator[R]:
-    """`function` over `items`, in order, in `jobs` worker processes, or in this one for 1"""
-    if jobs <= 1 or len(items) <= 1:
-        yield from map(function, items)
-        return
-    with ProcessPoolExecutor(max_workers=min(jobs, len(items))) as pool:
-        yield from pool.map(function, items)
 
 
 def _walk(directory: Path, counts: RefreshCounts) -> Iterator[Path]:

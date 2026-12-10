@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Final
 
 from lxx.archive import write_zip
+from lxx.hashes import FileSha256
 
 MEDIA_TYPE: Final = "application/vnd.arcana-land.recipe+zip"
 
@@ -52,5 +53,5 @@ def create_package(directory: Path) -> bytes:
     return out.getvalue()
 
 
-def sha256(directory: Path) -> str:
-    return hashlib.sha256(create_package(directory)).hexdigest()
+def sha256(directory: Path) -> FileSha256:
+    return FileSha256(hashlib.sha256(create_package(directory)).hexdigest())

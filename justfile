@@ -17,5 +17,6 @@ lint:
     uv run --frozen tombi format --check
     uv run --frozen tombi lint --error-on-warnings
     uv run --frozen ty check
+    uv run --frozen lint-imports --no-cache
     uv run --frozen rumdl check .
     ./scripts/slop-guard.sh
