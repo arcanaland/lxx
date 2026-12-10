@@ -13,9 +13,8 @@ from lxx.recipes.build import (
     AssemblePack,
     ExtractHatch,
     Hatch,
-    PngEncoding,
-    WebpEncoding,
 )
+from lxx.recipes.encoding import PngEncoding, WebpEncoding
 from lxx.recipes.load import parse
 from lxx.recipes.manifest import Recipe
 from lxx.recipes.terms import Binding, terms

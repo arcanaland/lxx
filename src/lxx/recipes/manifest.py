@@ -86,9 +86,7 @@ class Expect(Strict):
     __pydantic_extra__: dict[str, Count] = Field(init=False)  # ty: ignore[incompatible-mutable-override]
 
     sha256: Sha256 | None = None
-    """A pack's package file hash. A deck's file depends on its encoder, so a deck has none"""
     content: Sha256 | None = None
-    """A deck's lxx-deck-content/1 digest: its pixels before encoding and its files' bytes"""
 
     @property
     def counts(self) -> dict[str, int]:
