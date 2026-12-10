@@ -11,6 +11,8 @@ from collections.abc import Iterable
 from typing import Final
 
 CONTENT: Final = "lxx-deck-content/1"
+MANIFEST: Final = "deck.toml"
+MIMETYPE_ENTRY: Final = "mimetype"
 
 
 class UnhashablePath(ValueError):

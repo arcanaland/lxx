@@ -17,8 +17,11 @@ from PIL import Image
 from recipes import RecipeFixture, put, remove
 
 from lxx.archive import DECK_MIMETYPE
-from lxx.decks.build import BuildError, Built, Step, UnknownInput, as_finished, build_deck
+from lxx.decks.build import Built, build_deck
+from lxx.decks.errors import BuildError, UnknownInput
 from lxx.decks.find import CardNotFound
+from lxx.decks.progress import Step
+from lxx.decks.write import as_finished
 from lxx.images.bindings import pixel_hash
 from lxx.images.decode import decode
 from lxx.recipes.encoding import Encoding, PngEncoding, WebpEncoding
