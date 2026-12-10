@@ -1,10 +1,4 @@
-"""assemble-deck/1: a deck from image sets, written and packed as a .tarotdeck
-
-See docs/RECIPE.md §5.2.
-
-Messages name an entry by its kind and key, never by a file: a builder's file names can name the
-work.
-"""
+"""Build a deck"""
 
 from __future__ import annotations
 
@@ -50,13 +44,7 @@ type Phase = Literal["indexing", "writing", "packing"]
 
 @dataclass(frozen=True, slots=True)
 class Step:
-    """How far a build has got
-
-    `indexing` counts files read, `writing` images written, and `packing` the container's
-    bytes: writing it fills the first half, and hashing it the second.
-    `label` names the entry just written, by kind and key, and is empty otherwise. No step
-    names a file.
-    """
+    """How far a build has progressed"""
 
     phase: Phase
     done: int
@@ -68,7 +56,7 @@ type Progress = Callable[[Step], None]
 
 
 class BuildError(Exception):
-    """A recipe this lxx can't build as asked, or a build that doesn't match [expect]"""
+    """Cannot build this recipe"""
 
 
 class UnknownInput(BuildError):
@@ -93,7 +81,7 @@ def _quiet(step: Step) -> None:
 
 
 def deck_method(recipe: Recipe) -> AssembleDeck:
-    """The recipe's build, if it's one this lxx builds"""
+    """The recipe's build"""
     match recipe.build:
         case AssembleDeck() as build:
             return build
@@ -104,7 +92,7 @@ def deck_method(recipe: Recipe) -> AssembleDeck:
 
 
 def image_inputs(recipe: Recipe) -> list[str]:
-    """The names of the build-local inputs the image sets read, which `inputs` may place"""
+    """The names of the build-local inputs"""
     return [
         image_set.input
         for image_set in recipe.image_sets()
@@ -121,13 +109,7 @@ def build_deck(
     jobs: int = 1,
     input_dir: Path | None = None,
 ) -> Built:
-    """Build the recipe into `out` as `<slug>/`, `<slug>.tarotdeck` and `<slug>.provenance.toml`
-
-    A build-local input's images are found under its path in `inputs`, else under `input_dir`,
-    else under $LXX_INPUT_DIR. Entries are decoded, cut, scaled and encoded in `jobs` processes.
-    The build is staged under lxx's cache directory, on a local disk, and moved into `out` once
-    `[expect]` passes. A failure anywhere leaves `out`'s earlier outputs as they were.
-    """
+    """Build the recipe into an output dir"""
     if index is None:
         with Index.open() as opened:
             return build_deck(loaded, out, inputs, progress, opened, jobs, input_dir)
@@ -187,16 +169,13 @@ def build_deck(
 
 
 def _check_out(recipe: Path, out: Path) -> None:
-    # A build written into the recipe would become part of its package
     try:
         inside = out.resolve().relative_to(recipe.resolve())
     except ValueError:
         return
+
     if not any(part.startswith(".") for part in inside.parts):
-        raise BuildError(
-            "the output directory is inside the recipe, whose package would then hold the"
-            " build; choose one outside it"
-        )
+        raise BuildError("the output directory is inside the recipe")
 
 
 def _directories(
@@ -240,6 +219,7 @@ def _check_files(method: AssembleDeck) -> None:
             )
         if path in seen:
             raise BuildError(f"[build.deck].files: {path} is listed twice")
+
         seen.add(path)
 
 
@@ -259,6 +239,7 @@ def _write_deck(
 ) -> list[provenance.Record]:
     deck.mkdir()
     shutil.copyfile(loaded.directory / method.deck.manifest, deck / MANIFEST)
+
     for path in method.deck.files:
         target = deck / path
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -267,6 +248,7 @@ def _write_deck(
     heights = tuple(method.deck.heights)
     work: list[_Job] = []
     records: list[provenance.Record] = []
+
     for image_set in method.images:
         directory = directories[image_set.input]
         for entry in loaded.cards[image_set.input].entries():
@@ -276,6 +258,7 @@ def _write_deck(
 
     total, done = len(work) * len(heights), 0
     progress(Step("writing", done, total))
+
     for job, result in as_finished(_render, work, jobs):
         index.forget(list(result.paths))
         if not result.written:
@@ -283,12 +266,13 @@ def _write_deck(
             _write_entry(pixels_of(job.entry, job.directory, index), job)
         done += len(heights)
         progress(Step("writing", done, total, job.entry.label))
+
     return records
 
 
 @dataclass(frozen=True, slots=True)
 class _Job:
-    """One entry to write at every height. It crosses to a worker process."""
+    """One entry to write at every height."""
 
     entry: ExactEntry
     directory: Path
