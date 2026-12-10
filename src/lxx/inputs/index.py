@@ -71,11 +71,7 @@ class PixelIndex:
     def refresh(
         self, directory: Path, *, jobs: int = 1, progress: Counter = _uncounted
     ) -> RefreshCounts:
-        """Bring the index up to date with the real files
-
-        New and changed files are read, decoded and hashed in `jobs` processes. Only this one
-        writes to the index.
-        """
+        """Rescan the real files"""
         directory = resolve(directory)
         known = self._store.entries(directory)
         counts = RefreshCounts()
@@ -107,6 +103,7 @@ class PixelIndex:
                 counts.read += 1
                 counts.decoded += is_image(row.path)
                 self._store.put(row)
+
             progress(done, len(to_read))
 
         gone = [path for path in known if path not in seen]
@@ -145,10 +142,7 @@ class PixelIndex:
 
 
 def first_with(pixels: PixelHash, paths: Iterable[str]) -> tuple[RGBA | None, list[str]]:
-    """The first of `paths` whose decoded pixels have this hash, and the stale ones before it
-
-    It touches no index, so a worker process can call it.
-    """
+    """The first of `paths` whose decoded pixels have this hash, and the stale ones before it"""
     stale: list[str] = []
     for path in paths:
         try:
@@ -159,14 +153,16 @@ def first_with(pixels: PixelHash, paths: Iterable[str]) -> tuple[RGBA | None, li
 
         if rgba is not None and pixel_hash(rgba) == pixels:
             return rgba, stale
+
         stale.append(path)
+
     return None, stale
 
 
 def read_file(path: Path) -> Row | None:
     """A file's row, or None if it can't be read or changed while it was read
 
-    It touches no index, so a worker process can call it.
+    Worker safe.
     """
     try:
         with path.open("rb") as file:
