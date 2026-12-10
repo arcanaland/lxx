@@ -16,6 +16,8 @@ from typing import Final
 import tomli_w
 from PIL import features
 
+from lxx.decks.content import ContentDigest
+from lxx.hashes import FileSha256
 from lxx.images.hashes import PixelHash
 from lxx.images.scale import FILTER, WIDTH_RULE
 from lxx.recipes.build import AssembleDeck
@@ -41,8 +43,8 @@ class Record:
 class Output:
     """What a build made"""
 
-    content: str
-    sha256: str
+    content: ContentDigest
+    sha256: FileSha256
 
 
 def tools(encoding: Encoding) -> dict[str, str]:
@@ -61,7 +63,7 @@ def render(
     recipe: Recipe,
     method: AssembleDeck,
     encoding: Encoding,
-    recipe_sha256: str,
+    recipe_sha256: FileSha256,
     output: Output,
     records: list[Record],
 ) -> bytes:

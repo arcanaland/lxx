@@ -8,13 +8,14 @@ from pathlib import Path
 
 from lxx.decks import provenance
 from lxx.decks.container import write_container
-from lxx.decks.content import deck_content_digest
+from lxx.decks.content import ContentDigest, deck_content_digest
 from lxx.decks.errors import BuildError
 from lxx.decks.find import require_cards
 from lxx.decks.output import publish_outputs, staging_dir
 from lxx.decks.plan import DeckPlan, plan_deck
 from lxx.decks.progress import Progress, Step
 from lxx.decks.write import WrittenDeck, write_deck
+from lxx.hashes import FileSha256
 from lxx.inputs.index import PixelIndex
 from lxx.recipes import package
 from lxx.recipes.encoding import Encoding
@@ -28,8 +29,8 @@ class Built:
     deck: Path
     container: Path
     provenance: Path
-    sha256: str
-    content: str
+    sha256: FileSha256
+    content: ContentDigest
     encoding: Encoding
     cards: int
     backs: int
@@ -69,7 +70,14 @@ def build_deck(
         sha256 = write_container(deck, container, progress)
 
         record = staging / f"{slug}.provenance.toml"
-        _write_provenance(plan, recipe_sha256, content, sha256, written, record)
+        _write_provenance(
+            record,
+            plan=plan,
+            written=written,
+            recipe_sha256=recipe_sha256,
+            content=content,
+            sha256=sha256,
+        )
 
         finals = publish_outputs((deck, container, record), out)
 
@@ -101,12 +109,13 @@ def _require_images(plan: DeckPlan, index: PixelIndex, progress: Progress, jobs:
 
 
 def _write_provenance(
-    plan: DeckPlan,
-    recipe_sha256: str,
-    content: str,
-    sha256: str,
-    written: WrittenDeck,
     record: Path,
+    *,
+    plan: DeckPlan,
+    written: WrittenDeck,
+    recipe_sha256: FileSha256,
+    content: ContentDigest,
+    sha256: FileSha256,
 ) -> None:
     record.write_bytes(
         provenance.render(
@@ -120,7 +129,9 @@ def _write_provenance(
     )
 
 
-def _check_expect(recipe: Recipe, content: str, cards: int, backs: int) -> tuple[str, ...]:
+def _check_expect(
+    recipe: Recipe, content: ContentDigest, cards: int, backs: int
+) -> tuple[str, ...]:
     """Fail on a mismatch. Return the warnings: a missing content digest."""
     expect = recipe.expect
     counts = expect.counts if expect is not None else {}

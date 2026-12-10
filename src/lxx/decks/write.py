@@ -16,6 +16,7 @@ from lxx.decks.errors import BuildError
 from lxx.decks.find import find_card
 from lxx.decks.plan import DeckPlan
 from lxx.decks.progress import Progress, Step
+from lxx.hashes import FileSha256
 from lxx.images.bindings import pixel_hash
 from lxx.images.decode import RGBA
 from lxx.images.hashes import PixelHash
@@ -31,7 +32,7 @@ _CHUNK: Final = 1 << 20
 class WrittenDeck:
     """What the content digest and the provenance need from a written deck"""
 
-    files: list[tuple[str, str]]
+    files: list[tuple[str, FileSha256]]
     """Each copied file's path in the deck and sha256"""
     records: list[provenance.Record]
 
@@ -82,7 +83,7 @@ def write_deck(
     return WrittenDeck(files, records)
 
 
-def _copy_hashed(source: Path, target: Path) -> str:
+def _copy_hashed(source: Path, target: Path) -> FileSha256:
     """Copy a file, returning the sha256 of the bytes it wrote"""
     digest = hashlib.sha256()
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -90,7 +91,7 @@ def _copy_hashed(source: Path, target: Path) -> str:
         while chunk := reading.read(_CHUNK):
             digest.update(chunk)
             writing.write(chunk)
-    return digest.hexdigest()
+    return FileSha256(digest.hexdigest())
 
 
 @dataclass(frozen=True, slots=True)

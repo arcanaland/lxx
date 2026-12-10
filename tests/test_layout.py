@@ -14,10 +14,11 @@ ALLOWED: dict[str, set[str]] = {
     "images": {"images"},
     "arcana": set(),
     "archive": set(),
-    "recipes": {"recipes", "arcana", "archive", "images.geometry", "images.hashes"},
+    "hashes": set(),
+    "recipes": {"recipes", "arcana", "archive", "hashes", "images.geometry", "images.hashes"},
     "inputs": {"inputs", "images"},
     "esoterica": {"esoterica", "recipes"},
-    "decks": {"decks", "recipes", "images", "inputs", "arcana", "archive"},
+    "decks": {"decks", "recipes", "images", "inputs", "arcana", "archive", "hashes"},
 }
 
 

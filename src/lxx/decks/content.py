@@ -8,11 +8,14 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Iterable
-from typing import Final
+from typing import Final, NewType
 
 CONTENT: Final = "lxx-deck-content/1"
 MANIFEST: Final = "deck.toml"
 MIMETYPE_ENTRY: Final = "mimetype"
+
+ContentDigest = NewType("ContentDigest", str)
+"""A deck's lxx-deck-content/1 digest, lowercase hex"""
 
 
 class UnhashablePath(ValueError):
@@ -31,7 +34,7 @@ def image_path(height: int, asset_path: str) -> str:
 
 def deck_content_digest(
     files: Iterable[tuple[str, str]], images: Iterable[tuple[str, str]]
-) -> str:
+) -> ContentDigest:
     """The digest over each file's (path, sha256) and each image's (path, pixel hash)
 
     `mimetype` is never passed: every deck holds the same one.
@@ -47,4 +50,4 @@ def deck_content_digest(
     hashed = hashlib.sha256(f"{CONTENT}\n".encode())
     for path in sorted(lines, key=str.encode):
         hashed.update(f"{path} {lines[path]}\n".encode())
-    return hashed.hexdigest()
+    return ContentDigest(hashed.hexdigest())

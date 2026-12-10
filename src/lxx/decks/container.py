@@ -1,4 +1,4 @@
-"""A deck's container: the zip of its directory, mimetype first"""
+"""A deck zip container"""
 
 from __future__ import annotations
 
@@ -10,16 +10,13 @@ from typing import Final
 from lxx.archive import DECK_MIMETYPE, write_zip, zip_size
 from lxx.decks.content import MIMETYPE_ENTRY
 from lxx.decks.progress import Progress, Step
+from lxx.hashes import FileSha256
 
 _CHUNK: Final = 1 << 20
 
 
-def write_container(deck: Path, container: Path, progress: Progress) -> str:
-    """Zip the deck directory into `container` and return its sha256, as one phase
-
-    Writing and hashing can't share a pass: the zip writer goes back to fill in each entry's
-    header once its CRC is known.
-    """
+def write_container(deck: Path, container: Path, progress: Progress) -> FileSha256:
+    """Zip the deck directory return its sha256"""
     listed = list(_container_entries(deck))
     sizes = [(n, len(s) if isinstance(s, bytes) else s.stat().st_size) for n, s in listed]
     content = sum(size for _, size in sizes)
@@ -40,7 +37,7 @@ def write_container(deck: Path, container: Path, progress: Progress) -> str:
             digest.update(chunk)
             hashed += len(chunk)
             progress(Step("packing", total * (size + hashed) // (2 * size), total))
-    return digest.hexdigest()
+    return FileSha256(digest.hexdigest())
 
 
 def _container_entries(deck: Path) -> Iterator[tuple[str, Path | bytes]]:
