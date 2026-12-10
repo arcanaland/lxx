@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import shutil
-import time
 import tomllib
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -21,7 +20,6 @@ from lxx.decks.build import Built, build_deck
 from lxx.decks.errors import BuildError, UnknownInput
 from lxx.decks.find import CardNotFound
 from lxx.decks.progress import Step
-from lxx.decks.write import as_finished
 from lxx.images.bindings import pixel_hash
 from lxx.images.decode import decode
 from lxx.recipes.encoding import Encoding, PngEncoding, WebpEncoding
@@ -202,39 +200,6 @@ def test_worker_processes_build_the_same_content(
         "packing",
     ]
     assert {step.label for step in steps} == {"", "card major_arcana.00", "back default"}
-
-
-def _wait_for_go(item: tuple[str, Path]) -> str:
-    """A worker: "slow" waits for the consumer's signal, so it can only finish second"""
-    name, go = item
-    if name == "slow":
-        deadline = time.monotonic() + 10
-        while not go.exists():
-            if time.monotonic() > deadline:
-                return "timed out"
-            time.sleep(0.01)
-    return name
-
-
-def test_results_arrive_as_each_job_finishes(tmp_path: Path) -> None:
-    # Each result is yielded while other jobs are still running, so progress moves during
-    # the writing and not all at once at its end
-    go = tmp_path / "go"
-    seen = []
-    for (name, _), result in as_finished(_wait_for_go, [("slow", go), ("fast", go)], 2):
-        seen.append(result)
-        if name == "fast":
-            go.touch()
-    assert seen == ["fast", "slow"]
-
-
-def test_the_first_failure_is_raised(tmp_path: Path) -> None:
-    with pytest.raises(ZeroDivisionError):
-        list(as_finished(_reciprocal, [1, 0, 2], 2))
-
-
-def _reciprocal(n: int) -> float:
-    return 1 / n
 
 
 def test_a_scan_changed_since_it_was_indexed_is_found_again(

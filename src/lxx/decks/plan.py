@@ -1,4 +1,4 @@
-"""Everything a deck build checks before it reads an image"""
+"""The build plan for a deck"""
 
 from __future__ import annotations
 
@@ -17,12 +17,11 @@ from lxx.recipes.load import Loaded
 from lxx.recipes.manifest import Recipe
 
 DEFAULT_ENCODING: Final = PngEncoding(format="png")
-"""Every reader of a deck handles PNG"""
 
 
 @dataclass(frozen=True, slots=True)
 class DeckPlan:
-    """A deck build that passed every check made before an image is read"""
+    """The build plan for a deck"""
 
     loaded: Loaded
     method: AssembleDeck
@@ -50,14 +49,17 @@ def plan_deck(
     input_dir: Path | None = None,
     encoding: Encoding | None = None,
 ) -> DeckPlan:
-    """Check a deck recipe and where it builds to, failing before anything is read"""
+    """Verify a deck recipe and construct a plan"""
     recipe = loaded.recipe
     method = deck_method(recipe)
     encoding = deck_encoding(method, encoding)
-    _check_out(loaded.directory, out)
+
+    _check_out_dir(loaded.directory, out)
+
     directories = _directories(recipe, dict(inputs or {}), input_dir)
     _check_files(method)
     _check_paths(loaded, method)
+
     return DeckPlan(loaded, method, encoding, directories)
 
 
@@ -92,7 +94,7 @@ def image_inputs(recipe: Recipe) -> list[str]:
     ]
 
 
-def _check_out(recipe: Path, out: Path) -> None:
+def _check_out_dir(recipe: Path, out: Path) -> None:
     try:
         inside = out.resolve().relative_to(recipe.resolve())
     except ValueError:
@@ -135,12 +137,14 @@ def _directories(
 def _check_files(method: AssembleDeck) -> None:
     roots = {f"h{height}" for height in method.deck.heights}
     seen: set[str] = set()
+
     for path in method.deck.files:
         first = PurePosixPath(path).parts[0]
         if path in (MANIFEST, MIMETYPE_ENTRY) or first in roots:
             raise BuildError(
                 f"[build.deck].files: {path} would overwrite a file the build writes"
             )
+
         if path in seen:
             raise BuildError(f"[build.deck].files: {path} is listed twice")
 
@@ -154,6 +158,7 @@ def _check_paths(loaded: Loaded, method: AssembleDeck) -> None:
             raise BuildError(
                 f"[build.deck].files[{i}]: a path in a deck can't hold a space or a line feed"
             )
+
     for image_set in method.images:
         for entry in loaded.cards[image_set.input].entries():
             if has_unhashable_character(entry.asset_path):

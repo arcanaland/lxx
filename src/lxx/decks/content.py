@@ -1,8 +1,4 @@
-"""A deck's content digest: its files' bytes and its images' pixels before encoding
-
-Two builds of one recipe agree on it whatever encoding or encoder wrote the images, so a deck
-recipe checks it in place of its package file's hash.
-"""
+"""A deck's content digest"""
 
 from __future__ import annotations
 
@@ -15,39 +11,41 @@ MANIFEST: Final = "deck.toml"
 MIMETYPE_ENTRY: Final = "mimetype"
 
 ContentDigest = NewType("ContentDigest", str)
-"""A deck's lxx-deck-content/1 digest, lowercase hex"""
+"""A deck's lxx-deck-content/1 digest as lowercase hex"""
 
 
 class UnhashablePath(ValueError):
-    """A path that a line of the digest can't hold"""
+    """A path that a line of the digest can't represent"""
 
 
 def has_unhashable_character(path: str) -> bool:
-    """True if a path holds a line feed or a space, which would blur the line it's on"""
+    """True if a path has a line feed or a space"""
     return "\n" in path or " " in path
 
 
 def image_path(height: int, asset_path: str) -> str:
-    """An image's path in the digest: its raster root and asset path, with no extension"""
+    """An image's path in the digest"""
     return f"h{height}/{asset_path}"
 
 
 def deck_content_digest(
     files: Iterable[tuple[str, str]], images: Iterable[tuple[str, str]]
 ) -> ContentDigest:
-    """The digest over each file's (path, sha256) and each image's (path, pixel hash)
-
-    `mimetype` is never passed: every deck holds the same one.
-    """
+    """Compute the digest over file and images"""
     lines: dict[str, str] = {}
+
     for path, digest in (*files, *images):
         if has_unhashable_character(path):
-            raise UnhashablePath("a path in a deck holds a line feed or a space")
+            raise UnhashablePath("a path in a deck contains a line feed or a space")
+
         if path in lines:
             raise UnhashablePath("a path in a deck appears twice")
+
         lines[path] = digest
 
     hashed = hashlib.sha256(f"{CONTENT}\n".encode())
+
     for path in sorted(lines, key=str.encode):
         hashed.update(f"{path} {lines[path]}\n".encode())
+
     return ContentDigest(hashed.hexdigest())

@@ -56,8 +56,70 @@ disable = ["MD013"]
 enabled = true
 style = "aligned"
 
+[tool.importlinter]
+root_packages = ["lxx"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Each part imports only the parts below it, so it tests without the ones above"
+type = "layers"
+containers = ["lxx"]
+exhaustive = true
+layers = [
+    "decks | esoterica",
+    "inputs | recipes",
+    "images | arcana | archive | hashes | workers",
+]
+
+[[tool.importlinter.contracts]]
+name = "Recipes read only images' geometry and hashes"
+type = "forbidden"
+source_modules = ["lxx.recipes"]
+forbidden_modules = ["lxx.images"]
+allow_indirect_imports = true
+ignore_imports = ["lxx.recipes.** -> lxx.images.geometry", "lxx.recipes.** -> lxx.images.hashes"]
+
+[[tool.importlinter.contracts]]
+name = "Inputs import only images and workers"
+type = "forbidden"
+source_modules = ["lxx.inputs"]
+forbidden_modules = ["lxx.arcana", "lxx.archive", "lxx.hashes"]
+
+[[tool.importlinter.contracts]]
+name = "Esoterica imports only recipes"
+type = "forbidden"
+source_modules = ["lxx.esoterica"]
+forbidden_modules = [
+    "lxx.inputs",
+    "lxx.images",
+    "lxx.arcana",
+    "lxx.archive",
+    "lxx.hashes",
+    "lxx.workers",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Images know nothing about file models"
+type = "forbidden"
+source_modules = ["lxx.images"]
+forbidden_modules = ["pydantic"]
+
+[[tool.importlinter.contracts]]
+name = "Only one module imports libarcana"
+type = "protected"
+protected_modules = ["arcana_tarot"]
+allowed_importers = ["lxx.arcana"]
+
+[[tool.importlinter.contracts]]
+name = "Only the store imports sqlite"
+type = "protected"
+protected_modules = ["sqlite3"]
+allowed_importers = ["lxx.inputs.store"]
+
 [dependency-groups]
 dev = [
+    "import-linter~=2.17",
     "jsonpatch>=1.48",
     "lefthook~=2.3",
     "pytest>=8",

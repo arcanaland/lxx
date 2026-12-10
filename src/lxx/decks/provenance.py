@@ -1,11 +1,4 @@
-"""The provenance record written beside a built deck
-
-It says what went into the build: the recipe package, the tools, the settings that fix the
-content and each entry by its kind, key and binding hash. It also records what came out: the
-deck's content digest, each image's pixels at each height, and, as records of this build that
-nothing checks, the encoding and the package file's hash. It names no path, file name, time or
-host, so two builds of one recipe in one encoding write the same record.
-"""
+"""The provenance record for a deck"""
 
 from __future__ import annotations
 
@@ -27,6 +20,9 @@ from lxx.recipes.manifest import Recipe
 
 FORMAT: Final = 1
 
+type PixelsOut = tuple[tuple[int, PixelHash], ...]
+"""Each height an entry was written at, and the pixel hash of what was encoded there"""
+
 
 @dataclass(frozen=True, slots=True)
 class Record:
@@ -35,8 +31,7 @@ class Record:
     input: str
     binding: str
     entry: ExactEntry
-    pixels_out: tuple[tuple[int, PixelHash], ...]
-    """Each height and the pixel hash of what was encoded there"""
+    pixels_out: PixelsOut
 
 
 @dataclass(frozen=True, slots=True)

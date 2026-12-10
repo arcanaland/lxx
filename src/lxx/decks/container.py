@@ -32,20 +32,23 @@ def write_container(deck: Path, container: Path, progress: Progress) -> FileSha2
 
     digest = hashlib.sha256()
     size, hashed = container.stat().st_size, 0
+
     with container.open("rb") as file:
         while chunk := file.read(_CHUNK):
             digest.update(chunk)
             hashed += len(chunk)
             progress(Step("packing", total * (size + hashed) // (2 * size), total))
+
     return FileSha256(digest.hexdigest())
 
 
 def _container_entries(deck: Path) -> Iterator[tuple[str, Path | bytes]]:
-    """`mimetype` first, then every file of the deck by the UTF-8 bytes of its name"""
     yield MIMETYPE_ENTRY, DECK_MIMETYPE.encode("ascii")
+
     names = sorted(
         (path.relative_to(deck).as_posix() for path in deck.rglob("*") if path.is_file()),
         key=str.encode,
     )
+
     for name in names:
         yield name, deck / name
