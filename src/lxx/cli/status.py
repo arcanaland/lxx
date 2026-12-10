@@ -1,4 +1,4 @@
-"""The status lines lxx prints as a build runs and when it ends"""
+"""The status lines for the build"""
 
 from __future__ import annotations
 
@@ -37,31 +37,34 @@ _UNITS: Final[dict[Phase, str]] = {
 
 
 def status_line(verb: str, what: str, detail: str = "", elapsed: str = "") -> str:
-    """One aligned line: the verb right-aligned, as cargo and uv do"""
+    """One aligned line"""
     line = f"{verb:>{VERB_WIDTH}} {what}"
     if detail or elapsed:
         line = f"{line:<{VERB_WIDTH + 1 + _WHAT}} {detail}"
+
     if elapsed:
         line = f"{line:<{VERB_WIDTH + 2 + _WHAT + _DETAIL}} {elapsed:>6}"
+
     return line.rstrip()
 
 
 def styled_status(line: str) -> Text:
-    """A status line with its verb in bold green. Rich honours NO_COLOR."""
+    """A status line with its verb bold."""
     text = Text(line)
     text.stylize("bold green", 0, VERB_WIDTH)
     return text
 
 
 def phase_details(loaded: Loaded, override: Encoding | None) -> dict[Phase, str]:
-    """What a finished phase's line says beside its count, from the recipe"""
     slug = loaded.recipe.recipe.slug
     out: dict[Phase, str] = {"packing": f"{slug}.tarotdeck"}
     summary = summarize_deck(loaded, override)
+
     if summary is not None:
         heights = " ".join(f"h{h}" for h in summary.heights)
         encoding = _encoding_label(summary.encoding)
         out["writing"] = f"{summary.entries} entries × {heights}, {encoding}"
+
     return out
 
 
@@ -76,7 +79,7 @@ def _encoding_label(encoding: Encoding) -> str:
 
 
 def built_line(built: Built, out: Path) -> str:
-    """The line that ends a successful build"""
+    """On successful build"""
     backs = "1 back" if built.backs == 1 else f"{built.backs} backs"
     cards = "1 card" if built.cards == 1 else f"{built.cards} cards"
     return status_line(
@@ -89,13 +92,13 @@ def _amount(phase: Phase, n: int) -> str:
 
 
 def count_text(step: Step) -> str:
-    """How far a phase has got, in its units: 3/10 files"""
+    """How far a phase is (e.g., 3/10 files)"""
     done, total = _amount(step.phase, step.done), _amount(step.phase, step.total)
     return f"{done}/{total} {_UNITS[step.phase]}"
 
 
 def total_text(step: Step) -> str:
-    """How much a phase does in all, in its units: 10 files"""
+    """How much many items a phase has"""
     return f"{_amount(step.phase, step.total)} {_UNITS[step.phase]}"
 
 
@@ -112,5 +115,7 @@ def finished_line(step: Step, details: dict[Phase, str], seconds: float) -> str:
 def _elapsed(seconds: float) -> str:
     if seconds < 60:
         return f"{seconds:.1f}s"
+
     minutes, rest = divmod(round(seconds), 60)
+
     return f"{minutes}m {rest:02d}s"
