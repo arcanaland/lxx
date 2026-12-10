@@ -7,7 +7,7 @@ import shutil
 import time
 import tomllib
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 import tomli_w
@@ -19,18 +19,26 @@ from recipes import RecipeFixture, put, remove
 from lxx.archive import DECK_MIMETYPE
 from lxx.decks.build import BuildError, Built, Step, UnknownInput, as_finished, build_deck
 from lxx.decks.find import CardNotFound
+from lxx.images.bindings import pixel_hash
+from lxx.images.decode import decode
+from lxx.recipes.build import Encoding, PngEncoding, WebpEncoding
 from lxx.recipes.load import load
 
-# A change here means every deck's bytes changed: see test_scale's pinned PNG first
-PINNED = "3396f7f0e1c7f7233f6bbd0894bb0339341e86662ded1689b9ba891e663b62e9"
+# A change here means every deck's content changed: see test_scale's pinned pixels first
+CONTENT = "20ec9460fc8f7652e182b76317f5cc79c66be395eddcc6edfb16cda1eddb183f"
+
+WEBP: dict[str, object] = {"format": "webp"}
+LOSSLESS: dict[str, object] = {"format": "webp", "lossless": True}
 
 
-# The same deck with [build.deck.encoding] format = "webp" and its defaults
-PINNED_WEBP = "02a475741cac3a596d54bc2bece687d04f1b5802566bbf1679cd92f0f57f6fd9"
-
-
-def _build(s: Setup, out: Path | None = None, jobs: int = 1, **inputs: Path) -> Built:
-    return build_deck(load(s.recipe), out or s.out, inputs, jobs=jobs)
+def _build(
+    s: Setup,
+    out: Path | None = None,
+    jobs: int = 1,
+    encoding: Encoding | None = None,
+    **inputs: Path,
+) -> Built:
+    return build_deck(load(s.recipe), out or s.out, inputs, jobs=jobs, encoding=encoding)
 
 
 def _files(directory: Path) -> dict[str, bytes]:
@@ -120,20 +128,71 @@ def test_moved_and_resaved_scans_build_the_same_bytes(
     assert after.provenance.read_bytes() == before.provenance.read_bytes()
 
 
-def test_the_container_bytes_are_pinned(
+def test_the_content_is_pinned(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    s = setup(tmp_path, monkeypatch)
+    assert _build(s).content == CONTENT
+
+
+def _content_by_hand(deck: Path) -> str:
+    """lxx-deck-content/1 from its definition, over a lossless deck's files"""
+    lines = []
+    for name, data in _files(deck).items():
+        path = PurePosixPath(name)
+        if path.parts[0].startswith("h") and path.suffix in (".png", ".webp"):
+            lines.append((str(path.with_suffix("")), pixel_hash(decode(data))))
+        else:
+            lines.append((name, hashlib.sha256(data).hexdigest()))
+    text = "".join(f"{p} {h}\n" for p, h in sorted(lines, key=lambda line: line[0].encode()))
+    return hashlib.sha256(f"lxx-deck-content/1\n{text}".encode()).hexdigest()
+
+
+@pytest.mark.parametrize("encoding", [None, LOSSLESS], ids=["png", "lossless-webp"])
+def test_the_content_is_the_decks_files_and_pixels(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, encoding: dict[str, object] | None
+) -> None:
+    patches = () if encoding is None else (put("/build/deck/encoding", encoding),)
+    built = _build(setup(tmp_path, monkeypatch, *patches))
+    assert built.content == _content_by_hand(built.deck)
+
+
+def test_every_encoding_builds_the_same_content(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    s = setup(tmp_path, monkeypatch)
-    assert _build(s).sha256 == PINNED
+    builds = [
+        _build(setup(tmp_path / name, monkeypatch, put("/build/deck/encoding", encoding)))
+        for name, encoding in (
+            ("png", {"format": "png", "level": 1}),
+            ("webp", WEBP),
+            ("lossless", LOSSLESS),
+        )
+    ]
+    assert {built.content for built in builds} == {CONTENT}
+    assert len({built.sha256 for built in builds}) == 3
 
 
-def test_worker_processes_write_the_same_bytes(
+def test_a_lossless_deck_can_be_checked_by_its_pixels(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    built = _build(setup(tmp_path, monkeypatch, put("/build/deck/encoding", LOSSLESS)))
+    record = tomllib.loads(built.provenance.read_text())
+    by_entry = {(e["kind"], e["key"]): e["pixels_out"] for e in record["entry"]}
+    paths = {
+        ("card", "major_arcana.00"): "major_arcana/00",
+        ("back", "default"): "card_backs/default",
+    }
+    for identity, path in paths.items():
+        for height in ("h120", "h60"):
+            data = (built.deck / height / f"{path}.webp").read_bytes()
+            assert pixel_hash(decode(data)) == by_entry[identity][height]
+
+
+def test_worker_processes_build_the_same_content(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     s = setup(tmp_path, monkeypatch)
     steps: list[Step] = []
     built = build_deck(load(s.recipe), s.out, progress=steps.append, jobs=2)
-    assert built.sha256 == PINNED
+    assert built.content == CONTENT
     assert [step.phase for step in steps if step.done == step.total] == [
         "indexing",
         "writing",
@@ -185,7 +244,7 @@ def test_a_scan_changed_since_it_was_indexed_is_found_again(
     card_bytes, back_bytes = card.read_bytes(), back.read_bytes()
     card.write_bytes(back_bytes)
     back.write_bytes(card_bytes)
-    assert _build(s, jobs=2).sha256 == PINNED
+    assert _build(s, jobs=2).content == CONTENT
 
 
 @pytest.mark.parametrize("ok", [True, False], ids=["built", "failed"])
@@ -204,7 +263,7 @@ def test_no_staging_is_left_behind(
 
 
 def test_a_webp_deck(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    s = setup(tmp_path, monkeypatch, put("/build/deck/encoding", {"format": "webp"}))
+    s = setup(tmp_path, monkeypatch, put("/build/deck/encoding", WEBP))
     built = _build(s)
     assert sorted(name for name in _files(built.deck) if name.startswith("h")) == [
         "h120/card_backs/default.webp",
@@ -222,39 +281,50 @@ def test_a_webp_deck(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         "quality": 90,
         "method": 4,
     }
-    assert built.sha256 == PINNED_WEBP
+    assert built.content == CONTENT
 
 
-@pytest.mark.parametrize(
-    "encoding",
-    [{"format": "png", "level": 1}, {"format": "webp", "lossless": True}],
-    ids=["png-level-1", "lossless-webp"],
-)
-def test_the_encoding_changes_the_bytes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, encoding: dict[str, object]
-) -> None:
-    s = setup(tmp_path, monkeypatch, put("/build/deck/encoding", encoding))
-    assert _build(s).sha256 not in (PINNED, PINNED_WEBP)
-
-
-def test_a_matching_expect_sha256_builds_quietly(
+def test_a_recipe_without_an_encoding_builds_png(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    s = setup(tmp_path, monkeypatch, put("/expect/sha256", PINNED))
+    built = _build(setup(tmp_path, monkeypatch, remove("/build/deck/encoding")))
+    assert built.encoding == PngEncoding(format="png", level=6)
+    assert (built.deck / "h60/major_arcana/00.png").is_file()
+    record = tomllib.loads(built.provenance.read_text())
+    assert record["build"]["encoding"] == {"format": "png", "level": 6}
+
+
+def test_the_builders_encoding_replaces_the_recipes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lossless = WebpEncoding(format="webp", lossless=True)
+    built = _build(setup(tmp_path, monkeypatch), encoding=lossless)
+    assert built.encoding == lossless
+    assert (built.deck / "h60/major_arcana/00.webp").is_file()
+    record = tomllib.loads(built.provenance.read_text())
+    assert record["build"]["encoding"] == lossless.model_dump()
+    assert set(record["tools"]) == {"lxx", "pillow", "numpy", "pillow-webp"}
+    assert built.content == CONTENT
+
+
+def test_a_matching_expect_content_builds_quietly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = setup(tmp_path, monkeypatch, put("/expect/content", CONTENT))
     assert _build(s).warnings == ()
 
 
-def test_a_missing_expect_sha256_warns_with_the_hash(
+def test_a_missing_expect_content_warns_with_the_digest(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     built = _build(setup(tmp_path, monkeypatch))
-    assert built.warnings == (f"no [expect].sha256; the build is {built.sha256}",)
+    assert built.warnings == (f"no [expect].content; the build is {built.content}",)
 
 
 @pytest.mark.parametrize(
     ("patch", "message"),
     [
-        (put("/expect/sha256", "0" * 64), r"\[expect\]\.sha256 is 0{64}, and the build is"),
+        (put("/expect/content", "0" * 64), r"\[expect\]\.content is 0{64}, and the build is"),
         (put("/expect/cards", 2), r"\[expect\]\.cards is 2, and the build has 1"),
         (put("/expect/backs", 0), r"\[expect\]\.backs is 0, and the build has 1"),
     ],
@@ -311,6 +381,7 @@ def test_provenance_records_the_build_and_names_no_file(
     assert record["recipe"]["identifier"] == "example.standard/recipe/standard-tarot"
     assert len(record["recipe"]["sha256"]) == 64
     assert record["output"]["sha256"] == built.sha256
+    assert record["output"]["content"] == built.content
     assert set(record["tools"]) == {"lxx", "pillow", "numpy", "pillow-zlib"}
     assert record["build"] == {
         "method": "assemble-deck/1",
@@ -323,6 +394,8 @@ def test_provenance_records_the_build_and_names_no_file(
         ("card", "major_arcana.00", "scans"),
         ("back", "default", "scans"),
     ]
+    for entry in record["entry"]:
+        assert list(entry["pixels_out"]) == ["h120", "h60"]
     for name in (str(tmp_path), "front-of-the-fool", "the-back", ".png"):
         assert name not in text
 
@@ -345,7 +418,7 @@ def test_a_given_input_replaces_the_input_directory(
     moved = tmp_path / "elsewhere"
     s.scans.rename(moved)
     monkeypatch.setenv("LXX_INPUT_DIR", str(tmp_path / "cache"))
-    assert _build(s, scans=moved).sha256 == PINNED
+    assert _build(s, scans=moved).content == CONTENT
 
 
 def test_input_dir_replaces_the_variable(
@@ -353,7 +426,7 @@ def test_input_dir_replaces_the_variable(
 ) -> None:
     s = setup(tmp_path, monkeypatch)
     monkeypatch.setenv("LXX_INPUT_DIR", str(tmp_path / "cache"))
-    assert build_deck(load(s.recipe), s.out, input_dir=s.scans).sha256 == PINNED
+    assert build_deck(load(s.recipe), s.out, input_dir=s.scans).content == CONTENT
 
 
 def test_a_missing_card_is_named_by_kind_and_key(
@@ -396,6 +469,22 @@ def test_a_file_that_collides_is_refused(
         _build(s)
 
 
+@pytest.mark.parametrize(
+    "name", ["notes here.md", "notes\nhere.md"], ids=["space", "line-feed"]
+)
+def test_a_file_the_digest_cant_hold_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    s = setup(tmp_path, monkeypatch)
+    write(s.recipe / name, b"notes\n")
+    manifest = tomllib.loads((s.recipe / "arcana-build.toml").read_text())
+    manifest["build"]["deck"]["files"] = ["ATTRIBUTION.md", name]
+    (s.recipe / "arcana-build.toml").write_text(tomli_w.dumps(manifest))
+    with pytest.raises(BuildError, match=r"^\[build\.deck\]\.files\[1\]: ") as caught:
+        _build(s)
+    assert "notes" not in str(caught.value)
+
+
 def test_an_output_inside_the_recipe_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -404,7 +493,7 @@ def test_an_output_inside_the_recipe_is_refused(
         _build(s, s.recipe / "dist")
     assert not (s.recipe / "dist").exists()
     # A path starting with . is outside the recipe and its package
-    assert _build(s, s.recipe / ".dist").sha256 == PINNED
+    assert _build(s, s.recipe / ".dist").content == CONTENT
 
 
 def test_a_fetched_image_input_isnt_built_yet(

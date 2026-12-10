@@ -12,11 +12,14 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Final, Literal
 
-from lxx.archive import DECK_MIMETYPE, stored_size, stored_zip
+from lxx.archive import DECK_MIMETYPE, write_zip, zip_size
 from lxx.decks import provenance
+from lxx.decks.content import deck_content_digest, has_unhashable_character, image_path
 from lxx.decks.cut import apply
 from lxx.decks.find import check_present, pixels_of
+from lxx.images.bindings import pixel_hash
 from lxx.images.decode import RGBA
+from lxx.images.hashes import PixelHash
 from lxx.images.scale import encode_png, encode_webp, scale
 from lxx.inputs.directory import resolve, root
 from lxx.inputs.index import Index, first_with
@@ -70,6 +73,11 @@ class Built:
     container: Path
     provenance: Path
     sha256: str
+    """The package file's hash: a record of this build, which another encoder may not repeat"""
+    content: str
+    """The deck's lxx-deck-content/1 digest, which [expect].content checks"""
+    encoding: Encoding
+    """The encoding the images were written in"""
     cards: int
     backs: int
     heights: tuple[int, ...]
@@ -91,6 +99,19 @@ def deck_method(recipe: Recipe) -> AssembleDeck:
             raise BuildError("this lxx doesn't run a build hatch yet")
 
 
+DEFAULT_ENCODING: Final = PngEncoding(format="png")
+"""Every reader of a deck handles PNG"""
+
+
+def deck_encoding(method: AssembleDeck, override: Encoding | None = None) -> Encoding:
+    """The encoding a build writes: the builder's override, else the recipe's, else PNG"""
+    if override is not None:
+        return override
+    if method.deck.encoding is not None:
+        return method.deck.encoding
+    return DEFAULT_ENCODING
+
+
 def image_inputs(recipe: Recipe) -> list[str]:
     """The names of the build-local inputs"""
     return [
@@ -108,17 +129,24 @@ def build_deck(
     index: Index | None = None,
     jobs: int = 1,
     input_dir: Path | None = None,
+    encoding: Encoding | None = None,
 ) -> Built:
-    """Build the recipe into an output dir"""
+    """Build the recipe into an output dir
+
+    `encoding` replaces the recipe's [build.deck.encoding]. It changes the package file, never
+    the deck's content.
+    """
     if index is None:
         with Index.open() as opened:
-            return build_deck(loaded, out, inputs, progress, opened, jobs, input_dir)
+            return build_deck(loaded, out, inputs, progress, opened, jobs, input_dir, encoding)
 
     recipe, given = loaded.recipe, dict(inputs or {})
     method = deck_method(recipe)
+    encoding = deck_encoding(method, encoding)
     _check_out(loaded.directory, out)
     directories = _directories(recipe, given, input_dir)
     _check_files(method)
+    _check_paths(loaded, method)
 
     def indexing(done: int, total: int) -> None:
         progress(Step("indexing", done, total))
@@ -134,17 +162,29 @@ def build_deck(
     staging = Path(tempfile.mkdtemp(prefix="lxx-build-", dir=cache))
     try:
         deck = staging / slug
-        records = _write_deck(loaded, method, directories, deck, index, progress, jobs)
+        written = _write_deck(
+            loaded, method, encoding, directories, deck, index, progress, jobs
+        )
+        content = deck_content_digest(written.files, written.images())
+
+        cards = sum(len(loaded.cards[s.input].card) for s in method.images)
+        backs = sum(len(loaded.cards[s.input].back) for s in method.images)
+        warnings = _check_expect(recipe, content, cards, backs)
 
         container = staging / f"{slug}.tarotdeck"
         sha256 = _pack(_container_entries(deck), container, progress)
 
-        cards = sum(len(loaded.cards[s.input].card) for s in method.images)
-        backs = sum(len(loaded.cards[s.input].back) for s in method.images)
-        warnings = _check_expect(recipe, sha256, cards, backs)
-
         record = staging / f"{slug}.provenance.toml"
-        record.write_bytes(provenance.render(recipe, method, recipe_sha256, sha256, records))
+        record.write_bytes(
+            provenance.render(
+                recipe,
+                method,
+                encoding,
+                recipe_sha256,
+                provenance.Output(content=content, sha256=sha256),
+                written.records,
+            )
+        )
 
         finals = _publish((deck, container, record), out)
     finally:
@@ -156,6 +196,8 @@ def build_deck(
         container=finals[1],
         provenance=finals[2],
         sha256=sha256,
+        content=content,
+        encoding=encoding,
         cards=cards,
         backs=backs,
         heights=tuple(method.deck.heights),
@@ -223,51 +265,93 @@ def _check_files(method: AssembleDeck) -> None:
         seen.add(path)
 
 
+def _check_paths(loaded: Loaded, method: AssembleDeck) -> None:
+    """Every path the content digest will hold fits on its line"""
+    for i, path in enumerate(method.deck.files):
+        if has_unhashable_character(path):
+            raise BuildError(
+                f"[build.deck].files[{i}]: a path in a deck can't hold a space or a line feed"
+            )
+    for image_set in method.images:
+        for entry in loaded.cards[image_set.input].entries():
+            if has_unhashable_character(entry.asset_path):
+                raise BuildError(f"{entry.label}: its asset path holds a space or a line feed")
+
+
 # ---------------------------------------------------------------------------
 # Writing the deck
 # ---------------------------------------------------------------------------
 
 
+@dataclass(frozen=True, slots=True)
+class _Written:
+    """What the content digest and the provenance need from a written deck"""
+
+    files: list[tuple[str, str]]
+    """Each copied file's path in the deck and sha256"""
+    records: list[provenance.Record]
+
+    def images(self) -> Iterator[tuple[str, str]]:
+        for record in self.records:
+            for height, pixels in record.pixels_out:
+                yield image_path(height, record.entry.asset_path), pixels
+
+
+def _copy_hashed(source: Path, target: Path) -> str:
+    """Copy a file, returning the sha256 of the bytes it wrote"""
+    digest = hashlib.sha256()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with source.open("rb") as reading, target.open("wb") as writing:
+        while chunk := reading.read(_CHUNK):
+            digest.update(chunk)
+            writing.write(chunk)
+    return digest.hexdigest()
+
+
 def _write_deck(
     loaded: Loaded,
     method: AssembleDeck,
+    encoding: Encoding,
     directories: Mapping[str, Path],
     deck: Path,
     index: Index,
     progress: Progress,
     jobs: int,
-) -> list[provenance.Record]:
+) -> _Written:
     deck.mkdir()
-    shutil.copyfile(loaded.directory / method.deck.manifest, deck / MANIFEST)
-
+    files = [(MANIFEST, _copy_hashed(loaded.directory / method.deck.manifest, deck / MANIFEST))]
     for path in method.deck.files:
-        target = deck / path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(loaded.directory / path, target)
+        files.append((path, _copy_hashed(loaded.directory / path, deck / path)))
 
     heights = tuple(method.deck.heights)
-    work: list[_Job] = []
-    records: list[provenance.Record] = []
+    work: list[tuple[str, str, _Job]] = []
 
     for image_set in method.images:
         directory = directories[image_set.input]
         for entry in loaded.cards[image_set.input].entries():
             candidates = tuple(index.candidates(entry.pixels, directory))
-            work.append(_Job(entry, directory, candidates, heights, method.deck.encoding, deck))
-            records.append(provenance.Record(image_set.input, image_set.binding, entry))
+            job = _Job(entry, directory, candidates, heights, encoding, deck)
+            work.append((image_set.input, image_set.binding, job))
 
     total, done = len(work) * len(heights), 0
     progress(Step("writing", done, total))
 
-    for job, result in as_finished(_render, work, jobs):
+    out: dict[tuple[str, str], tuple[tuple[int, PixelHash], ...]] = {}
+    for job, result in as_finished(_render, [job for _, _, job in work], jobs):
         index.forget(list(result.paths))
-        if not result.written:
+        pixels_out = result.pixels_out
+        if pixels_out is None:
             # Changed since it was indexed: find it again, rescanning once
-            _write_entry(pixels_of(job.entry, job.directory, index), job)
+            pixels_out = _write_entry(pixels_of(job.entry, job.directory, index), job)
+        out[job.entry.identity] = pixels_out
         done += len(heights)
         progress(Step("writing", done, total, job.entry.label))
 
-    return records
+    records = [
+        provenance.Record(name, binding, job.entry, out[job.entry.identity])
+        for name, binding, job in work
+    ]
+    return _Written(files, records)
 
 
 @dataclass(frozen=True, slots=True)
@@ -285,8 +369,9 @@ class _Job:
 
 @dataclass(frozen=True, slots=True)
 class _Done:
-    written: bool
-    """False if no candidate had the entry's pixels"""
+    pixels_out: tuple[tuple[int, PixelHash], ...] | None
+    """Each height and the pixel hash of what was encoded there. None if no candidate had the
+    entry's pixels"""
     paths: tuple[str, ...]
     """Candidates whose pixels didn't match, for the index to forget"""
 
@@ -294,9 +379,8 @@ class _Done:
 def _render(job: _Job) -> _Done:
     """A worker's part: find the entry's pixels among its candidates and write it"""
     rgba, stale = first_with(job.entry.pixels, job.candidates)
-    if rgba is not None:
-        _write_entry(rgba, job)
-    return _Done(rgba is not None, tuple(stale))
+    pixels_out = _write_entry(rgba, job) if rgba is not None else None
+    return _Done(pixels_out, tuple(stale))
 
 
 def as_finished[T, R](
@@ -322,7 +406,8 @@ def as_finished[T, R](
                 future.cancel()
 
 
-def _write_entry(rgba: RGBA, job: _Job) -> None:
+def _write_entry(rgba: RGBA, job: _Job) -> tuple[tuple[int, PixelHash], ...]:
+    """Write the entry at every height, returning each height's pixels before encoding"""
     entry = job.entry
     cut = apply(rgba, entry)
     if (tallest := max(job.heights)) > cut.shape[0]:
@@ -330,10 +415,14 @@ def _write_entry(rgba: RGBA, job: _Job) -> None:
             f"{entry.label}: h{tallest} is taller than its cut image"
             f" ({cut.shape[0]}px), and lxx doesn't upscale"
         )
+    out: list[tuple[int, PixelHash]] = []
     for height in job.heights:
         target = job.deck / f"h{height}" / f"{entry.asset_path}.{job.encoding.format}"
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(_encode(scale(cut, height), job.encoding))
+        scaled = scale(cut, height)
+        out.append((height, pixel_hash(scaled)))
+        target.write_bytes(_encode(scaled, job.encoding))
+    return tuple(out)
 
 
 def _encode(rgba: RGBA, encoding: Encoding) -> bytes:
@@ -371,11 +460,11 @@ def _pack(
     listed = list(entries)
     sizes = [(n, len(s) if isinstance(s, bytes) else s.stat().st_size) for n, s in listed]
     content = sum(size for _, size in sizes)
-    total = stored_size(sizes)
+    total = zip_size(sizes)
 
     progress(Step("packing", 0, total))
     with container.open("wb") as file:
-        stored_zip(
+        write_zip(
             listed,
             file,
             lambda written: progress(Step("packing", total * written // (2 * content), total)),
@@ -396,8 +485,8 @@ def _pack(
 # ---------------------------------------------------------------------------
 
 
-def _check_expect(recipe: Recipe, sha256: str, cards: int, backs: int) -> tuple[str, ...]:
-    """Fail on a mismatch. Return the warnings: a missing sha256."""
+def _check_expect(recipe: Recipe, content: str, cards: int, backs: int) -> tuple[str, ...]:
+    """Fail on a mismatch. Return the warnings: a missing content digest."""
     expect = recipe.expect
     counts = expect.counts if expect is not None else {}
     problems = [
@@ -405,13 +494,14 @@ def _check_expect(recipe: Recipe, sha256: str, cards: int, backs: int) -> tuple[
         for key, actual in (("cards", cards), ("backs", backs))
         if key in counts and counts[key] != actual
     ]
-    if expect is not None and expect.sha256 is not None and expect.sha256 != sha256:
-        problems.append(f"[expect].sha256 is {expect.sha256}, and the build is {sha256}")
+    # The recipe's rules refuse [expect].sha256 on a deck: its file depends on the encoder
+    if expect is not None and expect.content is not None and expect.content != content:
+        problems.append(f"[expect].content is {expect.content}, and the build is {content}")
     if problems:
         raise BuildError("\n".join(problems))
 
-    if expect is None or expect.sha256 is None:
-        return (f"no [expect].sha256; the build is {sha256}",)
+    if expect is None or expect.content is None:
+        return (f"no [expect].content; the build is {content}",)
     return ()
 
 
