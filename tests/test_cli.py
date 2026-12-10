@@ -15,7 +15,9 @@ from decks import SLUG, Setup, setup
 from recipes import remove
 from rich.console import Console
 
-from lxx.cli import FAILED, HEARTBEAT, OK, USAGE, app, run
+from lxx.cli import app
+from lxx.cli.build import FAILED, OK, USAGE, build_and_report
+from lxx.cli.progress import HEARTBEAT
 from lxx.recipes.encoding import Encoding, WebpEncoding
 
 
@@ -41,7 +43,9 @@ def _log(s: Setup, clock: Callable[[], float], encoding: Encoding | None = None)
     """`lxx build`'s stderr when it isn't a terminal, with a fake clock"""
     log, stdout = io.StringIO(), io.StringIO()
     err = Console(file=log, force_terminal=False, width=200, color_system=None)
-    assert run(s.recipe, {}, s.out, err, stdout, clock=clock, encoding=encoding) == OK
+    assert (
+        build_and_report(s.recipe, {}, s.out, err, stdout, clock=clock, encoding=encoding) == OK
+    )
     assert stdout.getvalue().splitlines() == [_hash_line(s.out)]
     return log.getvalue().splitlines()
 
@@ -313,7 +317,7 @@ def test_a_terminal_sees_progress_then_status_lines(
     terminal = io.StringIO()
     stdout = io.StringIO()
     err = Console(file=terminal, force_terminal=True, width=200, color_system=None)
-    assert run(s.recipe, {}, s.out, err, stdout) == OK
+    assert build_and_report(s.recipe, {}, s.out, err, stdout) == OK
     shown = terminal.getvalue()
     # While running: a bar labelled by entry. After: one line per phase, then the build
     assert " Writing back default" in shown
