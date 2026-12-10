@@ -151,9 +151,9 @@ class Deck(Strict):
         list[Annotated[int, Field(gt=0)]], Field(min_length=1), AfterValidator(_unique)
     ]
     files: list[Include] = Field(default_factory=list)
-    encoding: Encoding
-    """How every height's images are encoded. Required: it fixes the deck's bytes, and only
-    the recipe's author knows whether the deck should be small or lossless."""
+    encoding: Encoding | None = None
+    """The author's default for how every height's images are encoded, which a builder may
+    override. Without either, PNG at level 6. It changes the deck's file but not its content."""
 
     def includes(self) -> Iterator[tuple[Key, str]]:
         yield ("manifest",), self.manifest

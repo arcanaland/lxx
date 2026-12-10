@@ -53,6 +53,7 @@ def encode_png(rgba: RGBA, level: int) -> bytes:
 
 
 def encode_webp(rgba: RGBA, *, lossless: bool, quality: int, method: int) -> bytes:
+    """A still WebP with no metadata. Lossless keeps every pixel, transparent ones included"""
     out = io.BytesIO()
 
     Image.fromarray(rgba, "RGBA").save(
@@ -61,7 +62,7 @@ def encode_webp(rgba: RGBA, *, lossless: bool, quality: int, method: int) -> byt
         lossless=lossless,
         quality=quality,
         method=method,
-        exact=False,
+        exact=lossless,
         alpha_quality=100,
     )
 

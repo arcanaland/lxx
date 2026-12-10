@@ -40,6 +40,7 @@
   - [8.2 Normalizations](#82-normalizations)
   - [8.3 Bindings](#83-bindings)
   - [8.4 Parsers](#84-parsers)
+  - [8.5 Deck Content](#85-deck-content)
 - [9. Included Files](#9-included-files)
   - [9.1 `spans.toml`](#91-spanstoml)
   - [9.2 `drops.toml`](#92-dropstoml)
@@ -72,16 +73,17 @@ This document addresses three actors. **Authors** write recipes. **Builders** re
 
 ### 1.3 Terminology
 
-| Term               | Meaning                                                                                                       |
-| ------------------ | ------------------------------------------------------------------------------------------------------------- |
-| **canonical text** | The extracted and normalized text of an input. ([§5.1.1](#511-buildtext)).                                    |
-| **exact recipe**   | A recipe whose every pin is exact, so its bytes are fully determined by its inputs ([§4](#4-inputs)).         |
-| **hatch**          | A shell command via `untrusted_build_command` used in place of a vocabulary term ([§7](#7-the-escape-hatch)). |
-| **image input**    | An image set that a `[[build.images]]` method uses ([§4](#4-inputs)).                                         |
-| **include**        | A file in the recipe directory ([§2.3](#23-included-paths)).                                                  |
-| **pin**            | The hash a recipe records of an input's content as its reader reads it, under a term ([§4](#4-inputs)).       |
-| **term**           | A name from the vocabulary `name/N` (e.g., `spans/1`) ([§8](#8-the-vocabulary)).                              |
-| **text input**     | An input that a `[[build.text]]` method uses ([§4](#4-inputs)).                                               |
+| Term               | Meaning                                                                                                          |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| **canonical text** | The extracted and normalized text of an input. ([§5.1.1](#511-buildtext)).                                       |
+| **content**        | What a build method promises to reproduce such as a pack's bytes or a deck's pixels ([§5](#5-the-build-method)). |
+| **exact recipe**   | A recipe whose every pin is exact, so its content is fully determined by its inputs ([§4](#4-inputs)).           |
+| **hatch**          | A shell command via `untrusted_build_command` used in place of a vocabulary term ([§7](#7-the-escape-hatch)).    |
+| **image input**    | An image set that a `[[build.images]]` method uses ([§4](#4-inputs)).                                            |
+| **include**        | A file in the recipe directory ([§2.3](#23-included-paths)).                                                     |
+| **pin**            | The hash a recipe records of an input's content as its reader reads it, under a term ([§4](#4-inputs)).          |
+| **term**           | A name from the vocabulary `name/N` (e.g., `spans/1`) ([§8](#8-the-vocabulary)).                                 |
+| **text input**     | An input that a `[[build.text]]` method uses ([§4](#4-inputs)).                                                  |
 
 ### 1.4 Versioning and Compatibility
 
@@ -89,7 +91,7 @@ The format and the vocabulary are versioned separately.
 
 **`format`** ([§3.1](#31-format)) is an integer that changes only when an existing key's meaning changes or a key is removed. Adding a key, a table or a term doesn't change it. Every table refuses unknown keys, so a builder that predates a key refuses a recipe that uses it, and the recipe's `[requires].lxx` ([§3.4](#34-requires)) says which builder it needs.
 
-**Terms** carry their own version as `name/N`. A term version, once shipped, MUST NOT be removed and MUST NOT change its output. A change that could alter one byte of a build's output ships as `name/N+1` alongside the old version. A recipe written against `spans/1` keeps building the same bytes on every later lxx.
+Terms have a version suffix `name/N`. A term version, once shipped, MUST NOT be removed and MUST NOT change its output. A change that could alter one byte of a build's content ([§5](#5-the-build-method)) ships as `name/N+1` alongside the old version. A recipe written against `spans/1` keeps building the same content on every later lxx.
 
 Keys that produce no bytes themselves aren't versioned: `[[input]].kind`, the normalizations (a closed set, [§8.2](#82-normalizations)) and the card transforms.
 
@@ -271,6 +273,8 @@ Parameters a method reads are declared in subtables of `[build]` that the method
 | `assemble-pack/1` | `"esoterica"`          | `[build.meta]`, and one or more texts in `[[build.text]]` ([§5.1.1](#511-buildtext))                                     |
 | `assemble-deck/1` | `"deck"`               | `[build.deck]` ([§5.2.1](#521-builddeck)), and one or more image sets in `[[build.images]]` ([§5.2.2](#522-buildimages)) |
 
+Each method defines its output's content.
+
 A method reads an input by naming it. Each `input` key in `[[build.text]]` and `[[build.images]]` MUST name an `[[input]]` of the recipe, and no input may be named twice.
 
 ### 5.1 `assemble-pack/1`
@@ -309,6 +313,8 @@ The method runs in these stages in order:
 3. **Assemble.** The content values become a single esoterica document. Two content spans, in the same text or in different ones, MUST NOT write the same target and key.
 4. **Check.** The document MUST be valid under the Esoterica Specification and the counts in `[expect]` ([§6](#6-expectations)) MUST match it.
 5. **Write.** The document is serialized as TOML.
+
+**The content.** An esoterica pack's content is its package file's bytes, which `[expect].sha256` checks.
 
 **Pending.** The document's key order and its TOML serialization ([Appendix A](#appendix-a-open-questions)).
 
@@ -363,7 +369,7 @@ binding = "lxx-pixels/1"
 cards = "cards.toml"
 ```
 
-An entry's image is its source image with the card list's transforms applied in this order: `rotate`, then `crop`, then the corner mask that `corner_radius` and `mask` describe ([§9.3](#93-cardstoml)). The result is scaled to each height in `heights`, keeping its aspect ratio, encoded by `encoding`, and written under that height's raster root at the entry's asset path ([§9.3](#93-cardstoml)): `h<height>/<asset path>.png`, or `.webp` for a WebP deck. A builder MUST fail when a height is greater than an entry's cropped height, rather than upscale it.
+An entry's image is its source image with the card list's transforms applied in this order: `rotate`, then `crop`, then the corner mask that `corner_radius` and `mask` describe ([§9.3](#93-cardstoml)). The result is scaled to each height in `heights`, keeping its aspect ratio, encoded, and written under that height's raster root at the entry's asset path ([§9.3](#93-cardstoml)): `h<height>/<asset path>.png`, or `.webp` for a WebP deck. A builder MUST fail when a height is greater than an entry's cropped height, rather than upscale it.
 
 An entry keeps its source image's alpha. An entry without `corner_radius` whose source has no alpha stays opaque.
 
@@ -373,22 +379,24 @@ The mask's bounds and the crop are in pixel edges of the rotated source image: p
 
 **Scaling.** An entry `w` pixels wide and `h` tall is scaled to height `H` and width `w·H/h` rounded half up, and at least 1. An entry already `H` tall is written unscaled. Scaling uses a Lanczos filter over alpha-premultiplied color, so a transparent pixel's color never bleeds into the visible ones beside it.
 
-**The encoding.** Every image of a deck has one encoding, chosen by `[build.deck.encoding]` ([§5.2.1](#521-builddeck)), and it fixes the package's bytes. A PNG is 8-bit RGBA, opaque or not, at the table's zlib level, with no chunks but `IHDR`, `IDAT` and `IEND`. A WebP is a still image with no metadata: lossless (`VP8L`), or lossy at the table's quality, with its alpha stored losslessly. The color of a fully transparent pixel in a WebP is unspecified.
+**The content.** A deck's content is its images' pixels before encoding, at every height, with the bytes of its other files. `lxx-deck-content/1` ([§8.5](#85-deck-content)) is its digest, and `[expect].content` checks it. Two builds with the same content may write different package files.
+
+**The encoding** is a delivery choice and no part of the content. Every image of a deck has one encoding. `[build.deck.encoding]` ([§5.2.1](#521-builddeck)) is the recipe author's default, and a builder MAY override it. A PNG is 8-bit RGBA, opaque or not, at its zlib level, with no chunks but `IHDR`, `IDAT` and `IEND`. A WebP is a still image with no metadata: lossless (`VP8L`), or lossy at its quality, with its alpha stored losslessly. PNG and lossless WebP keep every pixel, including the color of a fully transparent one, so decoding a deck's images gives back its content. Lossy WebP doesn't, and the color of a fully transparent pixel in it is unspecified.
 
 **The package.** A deck's package file is a `.tarotdeck` container (DECK.md §2.4). It holds the manifest as `deck.toml`, each of `[build.deck].files` at its included path, and each image at `h<height>/<asset path>` with its encoding's extension. A file in `files` MUST NOT be `deck.toml` or `mimetype`, lie under an `h<height>/` the build writes, or be listed twice. The container is a zip built by the recipe package's rule ([§10](#10-the-recipe-package)), except that its first entry is `mimetype`, holding `application/vnd.arcana-land.tarotdeck+zip`, before the rest in sorted order.
 
-The mask's antialiasing, the filter's exact weights and the PNG and WebP encoders are lxx's, which pins its image library exactly (and with it the zlib and libwebp it bundles) and tests each against fixed hashes.
+The mask's antialiasing and the filter's exact weights are lxx's, which tests the pixels they give against fixed hashes. The encoders' bytes aren't part of the content, so they may differ between builders, and between CPUs.
 
 #### 5.2.1 `[build.deck]`
 
-| Key        | Type                    | Required | Meaning                              |
-| ---------- | ----------------------- | -------- | ------------------------------------ |
-| `manifest` | included path           | yes      | The deck's manifest                  |
-| `heights`  | array of integers > 0   | yes      | Unique with at least 1               |
-| `files`    | array of included paths | no       | Files copied unchanged into the deck |
-| `encoding` | table                   | yes      | How the images are encoded           |
+| Key        | Type                    | Required | Meaning                                |
+| ---------- | ----------------------- | -------- | -------------------------------------- |
+| `manifest` | included path           | yes      | The deck's manifest                    |
+| `heights`  | array of integers > 0   | yes      | Unique with at least 1                 |
+| `files`    | array of included paths | no       | Files copied unchanged into the deck   |
+| `encoding` | table                   | no       | How the images are encoded, by default |
 
-`[build.deck.encoding]` has a `format`, `"png"` or `"webp"`, and that format's keys. A builder MUST refuse any other key.
+`[build.deck.encoding]` is the author's default encoding ([§5.2](#52-assemble-deck1)). Without it, and without a builder's override, a builder writes PNG at level 6, which every reader of the Tarot Deck Specification handles. It has a `format`, `"png"` or `"webp"`, and that format's keys. A builder MUST refuse any other key.
 
 | Format   | Key        | Type              | Default | Meaning                                                      |
 | -------- | ---------- | ----------------- | ------- | ------------------------------------------------------------ |
@@ -425,16 +433,19 @@ An entry's identity, its kind and key ([§9.3](#93-cardstoml)), MUST NOT appear 
 
 `[expect]` is OPTIONAL. It states what the build produces, and a builder MUST fail a build that doesn't match.
 
-| Key           | Type        | Meaning                                                                                       |
-| ------------- | ----------- | --------------------------------------------------------------------------------------------- |
-| `sha256`      | sha256      | The hash of the built package file: for a deck, its `.tarotdeck` ([§5.2](#52-assemble-deck1)) |
-| any other key | integer ≥ 0 | A count of something in the output                                                            |
+| Key           | Type        | Meaning                                                                                                               |
+| ------------- | ----------- | --------------------------------------------------------------------------------------------------------------------- |
+| `sha256`      | sha256      | `assemble-pack/1` only: the hash of the built package file ([§5.1](#51-assemble-pack1))                               |
+| `content`     | sha256      | `assemble-deck/1` only: the deck's `lxx-deck-content/1` digest ([§5.2](#52-assemble-deck1), [§8.5](#85-deck-content)) |
+| any other key | integer ≥ 0 | A count of something in the output                                                                                    |
+
+`sha256` and `content` are reserved, so neither is a count. Each checks its method's content ([§5](#5-the-build-method)). **A deck recipe MUST NOT set `sha256`**: a deck's package file depends on the encoding and the encoder, so it would fail for other builders. A builder MUST refuse `content` on a pack recipe until a pack method defines a content digest of its own.
 
 **Counts for a deck** are `cards` and `backs`. A deck recipe MUST NOT use any other count key.
 
 **Counts for an esoterica pack** may use any key. `cards` counts the pack's card tables and `groups` its group tables. Any other key is a dotted path inside a card or group table, such as `passages.text`, and counts the values at that path across every card and group. A path that ends in `.*` counts every value under its prefix. So `cards = 78` and `"passages.*" = 312` are both legal.
 
-**`sha256` is required to publish an exact recipe.** A linter MUST refuse an exact recipe ([§1.3](#13-terminology)) that has no `[expect].sha256`. While a recipe is being written, a builder SHOULD warn when it's missing and MAY build anyway. A recipe with a pin that isn't exact (e.g., a perceptual binding) does not allow for identical bytes, so it leaves out `sha256`.
+**An exact recipe states its content to be published.** A linter MUST refuse an exact recipe ([§1.3](#13-terminology)) that doesn't: an exact pack recipe with no `[expect].sha256`, or an exact deck recipe with no `[expect].content`. While a recipe is being written, a builder SHOULD warn when the key is missing, giving the value it built, and MAY build anyway. A recipe with a pin that isn't exact (e.g., a perceptual binding) doesn't determine its content, so it leaves both out.
 
 ## 7. The Escape Hatch
 
@@ -545,6 +556,33 @@ where `<w>` and `<h>` are the width and height in decimal, and the raw bytes are
 - A span's recorded `sha256` MUST equal the first 16 hex characters of sha256 over its kept lines joined by LF, encoded as UTF-8. A mismatch fails the build, because either the canonical text has moved or the span is wrong.
 - A content span's value is its kept lines joined by two LF characters when `shape = "string"`, or the array of its kept lines when `shape = "paragraphs"`.
 
+### 8.5 Deck Content
+
+**`lxx-deck-content/1`** is the digest of a deck's content ([§5.2](#52-assemble-deck1)) that `[expect].content` holds ([§6](#6-expectations)). It is the lowercase hex of:
+
+```text
+sha256(b"lxx-deck-content/1\n" + line + line + …)
+```
+
+with one line per file in the deck, sorted by the UTF-8 bytes of its path, each line `<path> <hash>\n`:
+
+-`deck.toml` and each of `[build.deck].files`.
+
+- Each image, once per height `h<height>/<asset path>` ([§9.3](#93-cardstoml)) with no extension, and the `lxx-pixels/1` hash ([§8.3](#83-bindings)) of the RGBA the builder hands to its encoder.
+- `mimetype` has no line.
+
+A path with an LF or a space can't be told from the line around it so a builder MUST refuse it rather than hash it.
+
+As an example, a deck with `heights = [2400, 1200]`, `files = ["ATTRIBUTION.md"]` and one card, `major_arcana.00`, hashes these lines (the hashes are invented):
+
+```text
+lxx-deck-content/1
+ATTRIBUTION.md 1111111111111111111111111111111111111111111111111111111111111111
+deck.toml 2222222222222222222222222222222222222222222222222222222222222222
+h1200/major_arcana/00 3333333333333333333333333333333333333333333333333333333333333333
+h2400/major_arcana/00 4444444444444444444444444444444444444444444444444444444444444444
+```
+
 ## 9. Included Files
 
 ### 9.1 `spans.toml`
@@ -646,7 +684,7 @@ A builder builds a recipe in this order:
 
 A failure anywhere stops the build, and the builder writes no package.
 
-**The provenance record** is written beside the package. It lists the recipe's identifier, release and recipe package hash ([§10](#10-the-recipe-package)), the output's identifier, version and package hash, the builder's version and those of the libraries that fix the output's bytes, the build method, the settings that fix the bytes, and each entry by its kind, key, input, binding and binding hash. It names no path, file name, time or host, so two builds of one recipe write the same record. lxx writes it as `<slug>.provenance.toml`.
+**The provenance record** is written beside the package. It lists the recipe's identifier, release and recipe package hash ([§10](#10-the-recipe-package)), the output's identifier, version and package hash, the builder's version and those of the libraries that fix the output's content, the build method, the settings that fix the content, and each entry by its kind, key, input, binding and binding hash. For a deck it also records the content digest ([§8.5](#85-deck-content)) and each image's pixel hash at each height, and, without checking them, the encoding the build used and its package file's sha256. It names no path, file name, time or host, so two builds of one recipe write the same record. lxx writes it as `<slug>.provenance.toml`.
 
 ## 12. Linting (Informative)
 
@@ -660,7 +698,7 @@ A failure anywhere stops the build, and the builder writes no package.
 | A symbolic link anywhere                                                                               | error                           | every recipe                       |
 | A hatch                                                                                                | warning, error under `--strict` | every recipe                       |
 | The running lxx doesn't satisfy `[requires].lxx`                                                       | warning                         | every recipe                       |
-| An exact recipe with no `[expect].sha256`                                                              | error                           | every recipe                       |
+| An exact pack recipe with no `[expect].sha256`, or an exact deck recipe with no `[expect].content`     | error                           | every recipe                       |
 | An input that no `[[build.text]]` or `[[build.images]]` names                                          | warning                         | recipes whose build isn't a hatch  |
 | A TOML key or string value over 280 characters (a heuristic for quoted prose)                          | error                           | recipes with a `build-local` input |
 | A file that isn't TOML, which lint can't check for text                                                | warning                         | recipes with a `build-local` input |
@@ -679,7 +717,6 @@ The checks that keep text out apply only to recipes with a `build-local` input, 
 | Whether a perceptual binding is added                                                                                                                       | Its own revision ([§8.3](#83-bindings))        |
 | What package file `[expect].sha256` covers for a pack, and the document's key order and TOML serialization, which fix its bytes                             | `lxx build` ([§5.1](#51-assemble-pack1))       |
 | The keys of `[build.meta]`: which are the pack's `[meta]`, which order its entries, and whether the pack's work and license come from it                    | `lxx build` ([§5.1](#51-assemble-pack1))       |
-| What `[expect].sha256` covers if two machines ever write different bytes for one deck. lxx pins its image library exactly, so this is left until it happens | `lxx build` ([§5.2](#52-assemble-deck1))       |
 | What a pack's provenance record adds for its texts and hatches                                                                                              | `lxx build` ([§11](#11-building))              |
 | Whether `plain/1` keeps or removes a leading byte order mark                                                                                                | `plain/1` ([§8.1](#81-extractors))             |
 | Which Unicode version `nfc` and the whitespace definition follow. lxx's Python 3.14 has Unicode 16.0, and Python 3.15 has 17.0                              | This document ([§8.2](#82-normalizations))     |
@@ -862,7 +899,7 @@ cards = "cards.toml"
 [expect]
 cards = 2
 backs = 1
-sha256 = "7777777777777777777777777777777777777777777777777777777777777777"
+content = "7777777777777777777777777777777777777777777777777777777777777777"
 ```
 
 **A deck from a builder's own card images.** Standard Tarot, which a builder must provide as one image file per card, cropped card by card. Each face's rounded corners run past the frame's bottom edge, so `mask` places the card and one `corner_radius` serves the deck. The `[[input]]` and image set:

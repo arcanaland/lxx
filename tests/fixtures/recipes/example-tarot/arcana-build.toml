@@ -31,10 +31,6 @@ manifest = "deck.toml"
 files = ["ATTRIBUTION.md"]
 heights = [2400, 1200]
 
-[build.deck.encoding]
-format = "webp"
-quality = 90
-
 [[build.images]]
 input = "scans"
 binding = "lxx-pixels/1"
@@ -43,4 +39,4 @@ cards = "cards.toml"
 [expect]
 cards = 2
 backs = 1
-sha256 = "7777777777777777777777777777777777777777777777777777777777777777"
+content = "7777777777777777777777777777777777777777777777777777777777777777"

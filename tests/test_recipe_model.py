@@ -346,8 +346,11 @@ def test_rejected_deck_values(patch: PatchOp, key: str) -> None:
     assert only(DECK, patch).key == key
 
 
-def test_a_deck_must_choose_its_encoding() -> None:
-    assert only(DECK, remove("/build/deck/encoding")).key == "build.deck.encoding"
+def test_a_decks_encoding_is_optional() -> None:
+    # The fixture has no table: a builder chooses PNG
+    build = parse(DECK.data()).build
+    assert isinstance(build, AssembleDeck)
+    assert build.deck.encoding is None
 
 
 @pytest.mark.parametrize(
@@ -532,6 +535,32 @@ def test_a_pack_counts_anything() -> None:
 )
 def test_rejected_expect_values(patch: PatchOp, key: str) -> None:
     assert only(PACK, patch).key == key
+
+
+def test_a_deck_is_checked_by_its_content() -> None:
+    recipe = parse(DECK.data())
+    assert recipe.expect is not None
+    assert recipe.expect.content == "7" * 64
+    assert recipe.expect.sha256 is None
+    assert recipe.expect.counts == {"cards": 2, "backs": 1}
+
+
+def test_a_deck_has_no_sha256() -> None:
+    finding = only(DECK, put("/expect/sha256", HASH))
+    assert (finding.key, finding.message) == (
+        "expect.sha256",
+        "a deck is checked by [expect].content",
+    )
+
+
+def test_a_pack_has_no_content() -> None:
+    finding = only(PACK, put("/expect/content", HASH))
+    assert (finding.key, finding.message) == ("expect.content", "[expect].content is for decks")
+
+
+def test_a_deck_content_is_a_hash() -> None:
+    assert only(DECK, put("/expect/content", "x")).key == "expect.content"
+    assert only(DECK, put("/expect/content", 2)).key == "expect.content"
 
 
 def test_expect_is_optional() -> None:
