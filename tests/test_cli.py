@@ -12,9 +12,11 @@ from pathlib import Path
 import pytest
 import tomli_w
 from decks import SLUG, Setup, setup
+from recipes import remove
 from rich.console import Console
 
 from lxx.cli import FAILED, HEARTBEAT, OK, USAGE, app, run
+from lxx.recipes.encoding import Encoding, WebpEncoding
 
 
 def _lxx(*tokens: str) -> int:
@@ -28,11 +30,18 @@ def _hash_line(out: Path) -> str:
     return f"{sha256}  {SLUG}.tarotdeck"
 
 
-def _log(s: Setup, clock: Callable[[], float]) -> list[str]:
+def _content(out: Path) -> str:
+    record = tomllib.loads((out / f"{SLUG}.provenance.toml").read_text())
+    content = record["output"]["content"]
+    assert isinstance(content, str)
+    return content
+
+
+def _log(s: Setup, clock: Callable[[], float], encoding: Encoding | None = None) -> list[str]:
     """`lxx build`'s stderr when it isn't a terminal, with a fake clock"""
     log, stdout = io.StringIO(), io.StringIO()
     err = Console(file=log, force_terminal=False, width=200, color_system=None)
-    assert run(s.recipe, {}, s.out, err, stdout, clock=clock) == OK
+    assert run(s.recipe, {}, s.out, err, stdout, clock=clock, encoding=encoding) == OK
     assert stdout.getvalue().splitlines() == [_hash_line(s.out)]
     return log.getvalue().splitlines()
 
@@ -51,7 +60,7 @@ def test_off_a_terminal_each_phase_prints_its_start_and_end(
         "Wrote 4 images 2 entries × h120 h60, png level 9 0.0s",
         f"Packing {mib} MiB",
         f"Packed {mib} MiB {SLUG}.tarotdeck 0.0s",
-        f"warning: no [expect].sha256; the build is {_hash_line(s.out)[:64]}",
+        f"warning: no [expect].content; the build is {_content(s.out)}",
         f"Built {SLUG} 1 card, 1 back → {out}/",
     ]
     # Verbs right-aligned, details in one column, times in another
@@ -71,7 +80,7 @@ def test_quiet_prints_no_progress(
     captured = capsys.readouterr()
     assert captured.out.splitlines() == [_hash_line(s.out)]
     assert captured.err.splitlines() == [
-        f"warning: no [expect].sha256; the build is {_hash_line(s.out)[:64]}"
+        f"warning: no [expect].content; the build is {_content(s.out)}"
     ]
 
 
@@ -108,6 +117,92 @@ def test_jobs_doesnt_change_the_bytes(
         )
         outs.append(capsys.readouterr().out)
     assert outs[0] == outs[1]
+
+
+def _images(out: Path) -> list[str]:
+    return sorted(p.name for p in (out / SLUG / "h60" / "major_arcana").iterdir())
+
+
+def _wrote(lines: list[str]) -> str:
+    return " ".join(next(line for line in lines if line.lstrip().startswith("Wrote")).split())
+
+
+@pytest.mark.parametrize(
+    ("name", "file", "shown", "recorded"),
+    [
+        ("png", "00.png", "png level 6", {"format": "png", "level": 6}),
+        (
+            "webp",
+            "00.webp",
+            "webp q90",
+            {"format": "webp", "lossless": False, "quality": 90, "method": 4},
+        ),
+        (
+            "webp-lossless",
+            "00.webp",
+            "webp lossless",
+            {"format": "webp", "lossless": True, "quality": 90, "method": 4},
+        ),
+    ],
+)
+def test_encoding_replaces_the_recipes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    name: str,
+    file: str,
+    shown: str,
+    recorded: dict[str, object],
+) -> None:
+    # The fixture's own table is PNG at level 9
+    s = setup(tmp_path, monkeypatch)
+    assert _lxx("build", str(s.recipe), "--out", str(s.out), "--encoding", name) == OK
+    assert _images(s.out) == [file]
+    record = tomllib.loads((s.out / f"{SLUG}.provenance.toml").read_text())
+    assert record["build"]["encoding"] == recorded
+    assert f", {shown} " in _wrote(capsys.readouterr().err.splitlines())
+
+
+def test_every_encoding_has_the_same_content(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    s = setup(tmp_path, monkeypatch)
+    contents, files = set(), set()
+    for name in ("png", "webp", "webp-lossless"):
+        out = s.out / name
+        assert (
+            _lxx("build", str(s.recipe), "--out", str(out), "--encoding", name, "--quiet") == OK
+        )
+        contents.add(_content(out))
+        files.add(capsys.readouterr().out)
+    assert len(contents) == 1
+    assert len(files) == 3
+
+
+def test_a_recipe_without_an_encoding_builds_png(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = setup(tmp_path, monkeypatch, remove("/build/deck/encoding"))
+    assert "png level 6" in _wrote(_log(s, lambda: 0.0))
+    assert _images(s.out) == ["00.png"]
+
+
+def test_the_status_line_shows_the_encoding_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = setup(tmp_path, monkeypatch)
+    lossless = WebpEncoding(format="webp", lossless=True)
+    assert "webp lossless" in _wrote(_log(s, lambda: 0.0, lossless))
+
+
+def test_an_unknown_encoding_is_a_usage_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = setup(tmp_path, monkeypatch)
+    with pytest.raises(SystemExit) as caught:
+        _lxx("build", str(s.recipe), "--out", str(s.out), "--encoding", "gif")
+    assert caught.value.code == USAGE
+    assert not s.out.exists()
 
 
 def test_input_overrides_the_input_directory(

@@ -13,7 +13,7 @@ import time
 from collections.abc import Callable, Sequence
 from contextlib import nullcontext
 from pathlib import Path
-from typing import Annotated, Final, Self, TextIO
+from typing import Annotated, Final, Literal, Self, TextIO
 
 import cyclopts
 from cyclopts.validators import Number
@@ -57,6 +57,16 @@ def _pairs(type_: object, values: Sequence[str] | None) -> None:
             raise ValueError("takes NAME=PATH")
 
 
+type EncodingName = Literal["png", "webp", "webp-lossless"]
+
+ENCODINGS: Final[dict[EncodingName, Encoding]] = {
+    "png": PngEncoding(format="png"),
+    "webp": WebpEncoding(format="webp"),
+    "webp-lossless": WebpEncoding(format="webp", lossless=True),
+}
+"""Each --encoding, at its format's defaults"""
+
+
 @app.command
 def build(
     recipe: Path = Path("."),
@@ -69,6 +79,7 @@ def build(
     input_dir: Path | None = None,
     out: Path = Path("dist"),
     jobs: Annotated[int | None, cyclopts.Parameter(validator=Number(gte=1))] = None,
+    encoding: EncodingName | None = None,
     quiet: Annotated[bool, cyclopts.Parameter(negative=())] = False,
 ) -> int:
     """Build a recipe's deck.
@@ -87,6 +98,10 @@ def build(
         Where the deck, its .tarotdeck and its provenance are written.
     jobs
         Processes that index and encode images. Defaults to the CPUs available.
+    encoding
+        Write the images in this encoding, at its defaults, instead of the recipe's
+        [build.deck.encoding]. The deck's content, which [expect].content checks, is the same
+        in every encoding. Without either, PNG.
     quiet
         Print no progress and no summary: only the hash, warnings and errors.
     """
@@ -104,6 +119,7 @@ def build(
         jobs=workers,
         quiet=quiet,
         input_dir=input_dir,
+        encoding=ENCODINGS[encoding] if encoding is not None else None,
     )
 
 
@@ -118,6 +134,7 @@ def run(
     quiet: bool = False,
     clock: Callable[[], float] = time.monotonic,
     input_dir: Path | None = None,
+    encoding: Encoding | None = None,
 ) -> int:
     """`lxx build`, given its consoles"""
 
@@ -132,7 +149,7 @@ def run(
             say(str(finding))
         return FAILED
 
-    details = _details(loaded)
+    details = _details(loaded, encoding)
     reporter: _Live | _Plain | None = None
     if not quiet:
         reporter = (
@@ -141,7 +158,9 @@ def run(
     try:
         with reporter if reporter is not None else nullcontext():
             step = reporter.step if reporter is not None else _silent
-            built = build_deck(loaded, out, inputs, step, jobs=jobs, input_dir=input_dir)
+            built = build_deck(
+                loaded, out, inputs, step, jobs=jobs, input_dir=input_dir, encoding=encoding
+            )
     except UnknownInput as exc:
         say(f"error: {exc}")
         return USAGE
@@ -198,7 +217,7 @@ def _styled(line: str) -> Text:
     return text
 
 
-def _details(loaded: Loaded) -> dict[Phase, str]:
+def _details(loaded: Loaded, override: Encoding | None) -> dict[Phase, str]:
     """What a finished phase's line says beside its count, from the recipe"""
     slug = loaded.recipe.recipe.slug
     out: dict[Phase, str] = {"packing": f"{slug}.tarotdeck"}
@@ -206,7 +225,8 @@ def _details(loaded: Loaded) -> dict[Phase, str]:
     if isinstance(build, AssembleDeck):
         entries = sum(len(loaded.cards[s.input].entries()) for s in build.images)
         heights = " ".join(f"h{h}" for h in build.deck.heights)
-        out["writing"] = f"{entries} entries × {heights}, {_encoding(deck_encoding(build))}"
+        encoding = _encoding(deck_encoding(build, override))
+        out["writing"] = f"{entries} entries × {heights}, {encoding}"
     return out
 
 
