@@ -11,13 +11,13 @@ from pathlib import Path
 
 import pytest
 
-from lxx.archive import DECK_MIMETYPE, stored_size, stored_zip
-from lxx.recipes.package import PackageError, entries, package
+from lxx.archive import DECK_MIMETYPE, write_zip, zip_size
+from lxx.recipes.package import PackageError, create_package, package_files
 
 
 def _zip(items: list[tuple[str, Path | bytes]]) -> bytes:
     out = io.BytesIO()
-    stored_zip(items, out)
+    write_zip(items, out)
     return out.getvalue()
 
 
@@ -46,7 +46,7 @@ def test_mimetype_first_sits_at_a_fixed_offset() -> None:
 
 
 def test_a_repeated_name_is_refused() -> None:
-    with pytest.raises(ValueError, match="repeats"):
+    with pytest.raises(ValueError, match="cannot repeat"):
         _zip([("a", b""), ("a", b"")])
 
 
@@ -75,7 +75,7 @@ FILES = ["arcana-build.toml", "cards.toml", "notes/z.md", "notes/a.md", "Z.md", 
 
 def test_entries_leave_out_dot_paths_and_sort_by_utf8(tmp_path: Path) -> None:
     recipe = _tree(tmp_path / "r", [*FILES, ".editorconfig", ".git/HEAD", "notes/.hidden"])
-    names = [name for name, _ in entries(recipe)]
+    names = [name for name, _ in package_files(recipe)]
     assert names == sorted(FILES, key=str.encode)
     assert names[0] == "Z.md" and names[-1] == "é.md"
 
@@ -83,11 +83,11 @@ def test_entries_leave_out_dot_paths_and_sort_by_utf8(tmp_path: Path) -> None:
 def test_the_package_ignores_order_times_and_modes(tmp_path: Path) -> None:
     first = _tree(tmp_path / "first", FILES)
     second = _tree(tmp_path / "second", list(reversed(FILES)))
-    for i, (name, path) in enumerate(entries(second)):
+    for i, (name, path) in enumerate(package_files(second)):
         path.chmod(0o600 if i % 2 else 0o755)
         os.utime(path, (1_700_000_000 + i, 1_700_000_000 + i))
         assert name
-    assert package(first) == package(second)
+    assert create_package(first) == create_package(second)
 
 
 @pytest.mark.parametrize("target", ["cards.toml", "notes"])
@@ -95,13 +95,13 @@ def test_a_symbolic_link_is_refused(tmp_path: Path, target: str) -> None:
     recipe = _tree(tmp_path / "r", FILES)
     (recipe / "link").symlink_to(recipe / target)
     with pytest.raises(PackageError, match="symbolic link"):
-        entries(recipe)
+        package_files(recipe)
 
 
 def test_a_copy_packs_the_same(tmp_path: Path) -> None:
     recipe = _tree(tmp_path / "r", FILES)
     shutil.copytree(recipe, tmp_path / "copy")
-    assert package(recipe) == package(tmp_path / "copy")
+    assert create_package(recipe) == create_package(tmp_path / "copy")
 
 
 def test_the_size_is_known_before_writing(tmp_path: Path) -> None:
@@ -113,5 +113,5 @@ def test_the_size_is_known_before_writing(tmp_path: Path) -> None:
         ("empty", b""),
     ]
     sizes = [(n, len(s) if isinstance(s, bytes) else s.stat().st_size) for n, s in items]
-    assert stored_size(sizes) == len(_zip(items))
-    assert stored_size([]) == len(_zip([]))
+    assert zip_size(sizes) == len(_zip(items))
+    assert zip_size([]) == len(_zip([]))

@@ -1,8 +1,4 @@
-"""Byte-reproducible zip archives
-
-Every entry is stored, not deflated: deflate's output varies across implementations and
-versions, and a published hash has to hold on every machine.
-"""
+"""Byte-reproducible zip archives"""
 
 from __future__ import annotations
 
@@ -27,15 +23,14 @@ _CENTRAL_HEADER: Final = 46
 _END_RECORD: Final = 22
 
 
-def stored_size(entries: Iterable[tuple[str, int]]) -> int:
-    """The size of the zip `stored_zip` writes for entries of these names and content sizes
-
-    Exact below zip64's limits of 4 GiB and 65,535 entries.
-    """
+def zip_size(entries: Iterable[tuple[str, int]]) -> int:
+    """The size of the zip that write_zip creates"""
     total = _END_RECORD
+
     for name, size in entries:
         named = len(name.encode())
         total += _LOCAL_HEADER + named + size + _CENTRAL_HEADER + named
+
     return total
 
 
@@ -43,22 +38,19 @@ def _unreported(written: int) -> None:
     pass
 
 
-def stored_zip(
+def write_zip(
     entries: Iterable[tuple[str, Source]],
     out: BinaryIO,
     progress: Callable[[int], None] = _unreported,
 ) -> None:
-    """Write `entries`, in the order given, as a zip to a seekable `out`
-
-    Each entry is stored with a fixed time and mode, no extra field and no comment. `progress`
-    is called after each entry with the bytes of content written so far.
-    """
+    """Create a zip file from entries"""
     written = 0
     seen: set[str] = set()
+
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_STORED) as archive:
         for name, source in entries:
             if name in seen:
-                raise ValueError("an entry name repeats")
+                raise ValueError("an entry cannot repeat")
             seen.add(name)
 
             info = zipfile.ZipInfo(name, date_time=_EPOCH)
@@ -66,12 +58,16 @@ def stored_zip(
             info.create_system = _UNIX
             info.external_attr = _REGULAR_0644
 
-            if isinstance(source, bytes):
-                archive.writestr(info, source)
-                written += len(source)
-            else:
-                info.file_size = source.stat().st_size
-                with source.open("rb") as src, archive.open(info, "w") as dst:
-                    shutil.copyfileobj(src, dst, _CHUNK)
-                written += info.file_size
+            match source:
+                case bytes():
+                    archive.writestr(info, source)
+                    written += len(source)
+                case Path():
+                    info.file_size = source.stat().st_size
+
+                    with source.open("rb") as src, archive.open(info, "w") as dst:
+                        shutil.copyfileobj(src, dst, _CHUNK)
+
+                    written += info.file_size
+
             progress(written)
