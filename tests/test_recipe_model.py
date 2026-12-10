@@ -8,7 +8,14 @@ import pytest
 from recipes import PatchOp, RecipeFixture, put, remove
 
 from lxx.recipes import cards
-from lxx.recipes.build import AssemblePack, ExtractHatch, Hatch
+from lxx.recipes.build import (
+    AssembleDeck,
+    AssemblePack,
+    ExtractHatch,
+    Hatch,
+    PngEncoding,
+    WebpEncoding,
+)
 from lxx.recipes.load import parse
 from lxx.recipes.manifest import Recipe
 from lxx.recipes.terms import Binding, terms
@@ -337,6 +344,52 @@ def test_every_rule_reports_at_once() -> None:
 )
 def test_rejected_deck_values(patch: PatchOp, key: str) -> None:
     assert only(DECK, patch).key == key
+
+
+def test_a_deck_without_an_encoding_is_png_at_level_9() -> None:
+    build = parse(DECK.data()).build
+    assert isinstance(build, AssembleDeck)
+    assert build.deck.encoding == PngEncoding(format="png", level=9)
+
+
+@pytest.mark.parametrize(
+    ("encoding", "expected"),
+    [
+        ({"format": "png", "level": 0}, PngEncoding(format="png", level=0)),
+        (
+            {"format": "webp"},
+            WebpEncoding(format="webp", lossless=False, quality=90, method=4),
+        ),
+        (
+            {"format": "webp", "lossless": True, "quality": 100, "method": 6},
+            WebpEncoding(format="webp", lossless=True, quality=100, method=6),
+        ),
+    ],
+)
+def test_a_deck_chooses_its_encoding(encoding: dict[str, object], expected: object) -> None:
+    build = parse(DECK.data(put("/build/deck/encoding", encoding))).build
+    assert isinstance(build, AssembleDeck)
+    assert build.deck.encoding == expected
+
+
+@pytest.mark.parametrize(
+    ("encoding", "key", "message"),
+    [
+        ({}, "format", "required: png or webp"),
+        ({"format": "gif"}, "format", "must be png or webp"),
+        ({"format": "webp", "level": 9}, "level", "unknown key"),
+        ({"format": "png", "quality": 90}, "quality", "unknown key"),
+        ({"format": "png", "level": 10}, "level", None),
+        ({"format": "webp", "quality": -1}, "quality", None),
+        ({"format": "webp", "method": 7}, "method", None),
+        ({"format": "webp", "lossless": "yes"}, "lossless", None),
+    ],
+)
+def test_rejected_encodings(encoding: dict[str, object], key: str, message: str | None) -> None:
+    finding = only(DECK, put("/build/deck/encoding", encoding))
+    assert finding.key == f"build.deck.encoding.{key}"
+    if message is not None:
+        assert finding.message == message
 
 
 @pytest.mark.parametrize(
