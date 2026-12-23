@@ -12,7 +12,7 @@ from lxx.decks.plan import summarize_deck
 from lxx.decks.progress import Phase, Step
 from lxx.recipes.build import AssembleDeck
 from lxx.recipes.encoding import Encoding, PngEncoding, WebpEncoding
-from lxx.recipes.load import Loaded
+from lxx.recipes.load import LoadedRecipe
 
 VERB_WIDTH: Final = 8
 _WHAT: Final = 18
@@ -56,8 +56,8 @@ def styled_status(line: str) -> Text:
     return text
 
 
-def phase_details(loaded: Loaded, override: Encoding | None) -> dict[Phase, str]:
-    slug = loaded.recipe.recipe.slug
+def phase_details(loaded: LoadedRecipe, override: Encoding | None) -> dict[Phase, str]:
+    slug = loaded.recipe.output.slug
     out: dict[Phase, str] = {"packing": f"{slug}.tarotdeck"}
     summary = summarize_deck(loaded, override)
 
@@ -69,7 +69,7 @@ def phase_details(loaded: Loaded, override: Encoding | None) -> dict[Phase, str]
     return out
 
 
-def widest_label(loaded: Loaded) -> int:
+def widest_label(loaded: LoadedRecipe) -> int:
     """The longest entry label a deck build shows, or 0 if its build isn't a deck"""
     method = loaded.recipe.build
 

@@ -10,7 +10,7 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 import tomli_w
-from decks import SLUG, Setup, back_image, card_image, setup
+from decks import RECIPE_SLUG, SLUG, Setup, back_image, card_image, setup
 from images import encode, image, write
 from PIL import Image
 from recipes import RecipeFixture, put, remove
@@ -25,6 +25,7 @@ from lxx.images.bindings import pixel_hash
 from lxx.images.decode import decode
 from lxx.recipes.encoding import Encoding, PngEncoding, WebpEncoding
 from lxx.recipes.load import load
+from lxx.recipes.package import create_package
 
 # A change here means every deck's content changed: see test_scale's pinned pixels first
 CONTENT = "20ec9460fc8f7652e182b76317f5cc79c66be395eddcc6edfb16cda1eddb183f"
@@ -59,8 +60,8 @@ def test_a_deck_is_written_packed_and_recorded(
 
     assert built.container == s.out / f"{SLUG}.tarotdeck"
     assert sorted(p.name for p in s.out.iterdir()) == [
+        f"{RECIPE_SLUG}.provenance.toml",
         SLUG,
-        f"{SLUG}.provenance.toml",
         f"{SLUG}.tarotdeck",
     ]
     assert sorted(_files(built.deck)) == [
@@ -418,51 +419,24 @@ def test_an_upscale_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert list(s.out.iterdir()) == []
 
 
-@pytest.mark.parametrize(
-    ("files", "message"),
-    [
-        (["deck.toml"], "deck.toml would overwrite"),
-        (["h60/notes.md"], "h60/notes.md would overwrite"),
-        (["ATTRIBUTION.md", "ATTRIBUTION.md"], "listed twice"),
-    ],
-)
-def test_a_file_that_collides_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, files: list[str], message: str
-) -> None:
-    s = setup(tmp_path, monkeypatch)
-    write(s.recipe / "h60" / "notes.md", b"notes\n")
-    manifest = tomllib.loads((s.recipe / "arcana-build.toml").read_text())
-    manifest["build"]["deck"]["files"] = files
-    (s.recipe / "arcana-build.toml").write_text(tomli_w.dumps(manifest))
-    with pytest.raises(BuildError, match=message):
-        _build(s)
-
-
-@pytest.mark.parametrize(
-    "name", ["notes here.md", "notes\nhere.md"], ids=["space", "line-feed"]
-)
-def test_a_file_the_digest_cant_hold_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
-) -> None:
-    s = setup(tmp_path, monkeypatch)
-    write(s.recipe / name, b"notes\n")
-    manifest = tomllib.loads((s.recipe / "arcana-build.toml").read_text())
-    manifest["build"]["deck"]["files"] = ["ATTRIBUTION.md", name]
-    (s.recipe / "arcana-build.toml").write_text(tomli_w.dumps(manifest))
-    with pytest.raises(BuildError, match=r"^\[build\.deck\]\.files\[1\]: ") as caught:
-        _build(s)
-    assert "notes" not in str(caught.value)
-
-
 def test_an_output_inside_the_recipe_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     s = setup(tmp_path, monkeypatch)
     with pytest.raises(BuildError, match="inside the recipe"):
-        _build(s, s.recipe / "dist")
-    assert not (s.recipe / "dist").exists()
-    # A path starting with . is outside the recipe and its package
-    assert _build(s, s.recipe / ".dist").content == CONTENT
+        _build(s, s.recipe / "built")
+    assert not (s.recipe / "built").exists()
+
+
+@pytest.mark.parametrize("out", ["dist", "dist/webp", ".built"])
+def test_an_output_in_the_recipes_dist_isnt_part_of_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, out: str
+) -> None:
+    s = setup(tmp_path, monkeypatch)
+    before = create_package(s.recipe)
+    assert _build(s, s.recipe / out).content == CONTENT
+    assert create_package(s.recipe) == before
+    assert _build(s, s.recipe / out).content == CONTENT
 
 
 def test_a_fetched_image_input_isnt_built_yet(

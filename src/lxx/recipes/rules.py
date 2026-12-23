@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping
+from pathlib import PurePosixPath
 from typing import Final, NewType
 
 from lxx.recipes import cards, manifest
@@ -104,6 +105,33 @@ def expect_fits_the_method(recipe: Recipe) -> Iterator[Finding]:
             yield _error(("expect", "content"), "[expect].content is for decks")
 
 
+def deck_files_fit(recipe: Recipe) -> Iterator[Finding]:
+    """A deck's extra files leave alone what the build writes, and fit in its content digest"""
+    match recipe.build:
+        case AssembleDeck(deck=deck):
+            pass
+        case _:
+            return
+
+    written = {"deck.toml", "mimetype", *(f"h{height}" for height in deck.heights)}
+    first: dict[str, int] = {}
+
+    for i, path in enumerate(deck.files):
+        key: Key = ("build", "deck", "files", i)
+
+        if path in first:
+            yield _error(key, f"repeats build.deck.files[{first[path]}]")
+            continue
+
+        first[path] = i
+
+        if PurePosixPath(path).parts[0] in written:
+            yield _error(key, "would overwrite a file the build writes")
+
+        if " " in path or "\n" in path:
+            yield _error(key, "a path in a deck can't hold a space or a line feed")
+
+
 RULES: Final[tuple[Callable[[Recipe], Iterator[Finding]], ...]] = (
     unique_names,
     method_builds_the_output,
@@ -112,6 +140,7 @@ RULES: Final[tuple[Callable[[Recipe], Iterator[Finding]], ...]] = (
     accepted_fits_the_use,
     counts_fit_the_output,
     expect_fits_the_method,
+    deck_files_fit,
 )
 
 

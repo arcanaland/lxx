@@ -14,7 +14,8 @@ from lxx.images.bindings import pixel_hash
 from lxx.images.decode import RGBA
 
 CARD_SEED, BACK_SEED = 11, 12
-SLUG = "deck-standard-tarot"
+SLUG = "standard-tarot"
+RECIPE_SLUG = "deck-standard-tarot"
 
 
 def card_image() -> RGBA:

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 import tomli_w
-from decks import SLUG, Setup, setup
+from decks import RECIPE_SLUG, SLUG, Setup, setup
 from recipes import remove
 from rich.console import Console
 
@@ -33,7 +33,7 @@ def _hash_line(out: Path) -> str:
 
 
 def _content(out: Path) -> str:
-    record = tomllib.loads((out / f"{SLUG}.provenance.toml").read_text())
+    record = tomllib.loads((out / f"{RECIPE_SLUG}.provenance.toml").read_text())
     content = record["output"]["content"]
     assert isinstance(content, str)
     return content
@@ -162,7 +162,7 @@ def test_encoding_replaces_the_recipes(
     s = setup(tmp_path, monkeypatch)
     assert _lxx("build", str(s.recipe), "--out", str(s.out), "--encoding", name) == OK
     assert _images(s.out) == [file]
-    record = tomllib.loads((s.out / f"{SLUG}.provenance.toml").read_text())
+    record = tomllib.loads((s.out / f"{RECIPE_SLUG}.provenance.toml").read_text())
     assert record["build"]["encoding"] == recorded
     assert f", {shown} " in _wrote(capsys.readouterr().err.splitlines())
 
@@ -304,7 +304,7 @@ def test_findings_print_their_brackets(
     (s.recipe / "arcana-build.toml").write_text(tomli_w.dumps(manifest))
     assert _lxx("build", str(s.recipe), "--out", str(s.out)) == FAILED
     assert capsys.readouterr().err.splitlines() == [
-        "error: [build.deck].files: deck.toml would overwrite a file the build writes"
+        "error: arcana-build.toml: build.deck.files[0]: would overwrite a file the build writes"
     ]
 
 

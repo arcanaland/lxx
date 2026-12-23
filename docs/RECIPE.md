@@ -123,7 +123,7 @@ example-tarot-meanings/
 
 A recipe directory MUST NOT contain a symbolic link. Every entry under it is a regular file or a directory.
 
-A path with a component that starts with `.` (such as `.git/` or `.editorconfig`) is outside the recipe. Builders, linters and the package rule ([§10](#10-the-recipe-package)) ignore it and an include MUST NOT name it.
+Two kinds of path are outside the recipe: any path with a component that starts with `.` (such as `.git/` or `.editorconfig`), and `dist` at the recipe's root with everything under it, which is where a builder puts what it builds. Builders, linters and the package rule ([§10](#10-the-recipe-package)) ignore these paths and an include MUST NOT name one.
 
 ### 2.2 File Format and Encoding
 
@@ -140,7 +140,7 @@ A sha256 value is 64 lowercase hexadecimal characters. A size is a non-negative 
 Every key that names a file in the recipe (e.g., `[[input]].path`, `[build.deck].files`) takes an *included path*, which:
 
 - MUST be relative and use `/` as its separator. It MUST NOT start with `/` or contain `\`.
-- MUST NOT contain a `..` component or any component that starts with `.`.
+- MUST NOT contain a `..` component or any component that starts with `.`, and MUST NOT start with a `dist` component.
 - MUST name an existing regular file inside the recipe directory and MUST NOT pass through a symbolic link.
 
 ### 2.4 What a Recipe Holds
@@ -177,8 +177,10 @@ The package the recipe builds. REQUIRED. A recipe builds exactly one package.
 | Key          | Type   | Required | Meaning                                                                             |
 | ------------ | ------ | -------- | ----------------------------------------------------------------------------------- |
 | `kind`       | string | yes      | `"esoterica"` or `"deck"`                                                           |
-| `identifier` | string | yes      | The package's identifier. Non-empty                                                 |
+| `identifier` | string | yes      | The package's identifier. Its last segment names the files a build writes           |
 | `version`    | string | yes      | The package's own version. A non-empty, one-line, free-form string with no ordering |
+
+The identifier's **last segment** is what follows its last `/`, or all of it if it has none. It MUST match `[A-Za-z0-9][A-Za-z0-9._-]*`, so it's safe as a file name.
 
 ### 3.4 `[requires]`
 
@@ -383,7 +385,7 @@ The mask's bounds and the crop are in pixel edges of the rotated source image: p
 
 **The encoding** is a delivery choice and no part of the content. Every image of a deck has one encoding. `[build.deck.encoding]` ([§5.2.1](#521-builddeck)) is the recipe author's default, and a builder MAY override it. A PNG is 8-bit RGBA, opaque or not, at its zlib level, with no chunks but `IHDR`, `IDAT` and `IEND`. A WebP is a still image with no metadata: lossless (`VP8L`), or lossy at its quality, with its alpha stored losslessly. PNG and lossless WebP keep every pixel, including the color of a fully transparent one, so decoding a deck's images gives back its content. Lossy WebP doesn't, and the color of a fully transparent pixel in it is unspecified.
 
-**The package.** A deck's package file is a `.tarotdeck` container (DECK.md §2.4). It holds the manifest as `deck.toml`, each of `[build.deck].files` at its included path, and each image at `h<height>/<asset path>` with its encoding's extension. A file in `files` MUST NOT be `deck.toml` or `mimetype`, lie under an `h<height>/` the build writes, or be listed twice. The container is a zip built by the recipe package's rule ([§10](#10-the-recipe-package)), except that its first entry is `mimetype`, holding `application/vnd.arcana-land.tarotdeck+zip`, before the rest in sorted order.
+**The package.** A deck's package file is a `.tarotdeck` container (DECK.md §2.4). It holds the manifest as `deck.toml`, each of `[build.deck].files` at its included path, and each image at `h<height>/<asset path>` with its encoding's extension. A file in `files` MUST NOT be `deck.toml` or `mimetype`, lie under an `h<height>/` the build writes, or be listed twice. The container is a zip built by the recipe package's rule ([§10](#10-the-recipe-package)), except that its first entry is `mimetype`, holding `application/vnd.arcana-land.tarotdeck+zip`, before the rest in sorted order. lxx names the file `<name>.tarotdeck` and writes the same deck as a directory, `<name>/`, beside it, where `<name>` is the last segment of `[output].identifier` ([§3.3](#33-output)).
 
 The mask's antialiasing and the filter's exact weights are lxx's, which tests the pixels they give against fixed hashes. The encoders' bytes aren't part of the content, so they may differ between builders, and between CPUs.
 
@@ -661,7 +663,7 @@ A card list has at least one entry, of any kind: an image set may hold only back
 
 A recipe is published as a zip of its directory, media type `application/vnd.arcana-land.recipe+zip`, built by exactly one rule, so every builder gets the same bytes and the same sha256:
 
-1. Its entries are every regular file under the recipe directory, except any path with a component that starts with `.`. Each entry's name is the file's path relative to the directory, with `/` separators.
+1. Its entries are every regular file under the recipe directory, except the paths outside the recipe ([§2.1](#21-layout)): any with a component that starts with `.`, and `dist` at its root. Each entry's name is the file's path relative to the directory, with `/` separators.
 2. Entries are sorted by the UTF-8 bytes of their names. There are no directory entries.
 3. Every entry is **stored** (compression method 0), not deflated.
 4. Every entry's modification time is `1980-01-01 00:00:00`. Its external attributes are those of a regular file with mode `0644` (`0o100644 << 16`), and its "version made by" names Unix (3).
@@ -684,7 +686,7 @@ A builder builds a recipe in this order:
 
 A failure anywhere stops the build, and the builder writes no package.
 
-**The provenance record** is written beside the package. It lists the recipe's identifier, release and recipe package hash ([§10](#10-the-recipe-package)), the output's identifier, version and package hash, the builder's version and those of the libraries that fix the output's content, the build method, the settings that fix the content, and each entry by its kind, key, input, binding and binding hash. For a deck it also records the content digest ([§8.5](#85-deck-content)) and each image's pixel hash at each height, and, without checking them, the encoding the build used and its package file's sha256. It names no path, file name, time or host, so two builds of one recipe write the same record. lxx writes it as `<slug>.provenance.toml`.
+**The provenance record** is written beside the package. It lists the recipe's identifier, release and recipe package hash ([§10](#10-the-recipe-package)), the output's identifier, version and package hash, the builder's version and those of the libraries that fix the output's content, the build method, the settings that fix the content, and each entry by its kind, key, input, binding and binding hash. For a deck it also records the content digest ([§8.5](#85-deck-content)) and each image's pixel hash at each height, and, without checking them, the encoding the build used and its package file's sha256. It names no path, file name, time or host, so two builds of one recipe write the same record. lxx writes it as `<kind>-<slug>.provenance.toml`, after the last segment of `[recipe].identifier` ([§3.2](#32-recipe)), since a deck and its companion pack may share a name.
 
 ## 12. Linting (Informative)
 
@@ -704,7 +706,7 @@ A failure anywhere stops the build, and the builder writes no package.
 | A file that isn't TOML, which lint can't check for text                                                | warning                         | recipes with a `build-local` input |
 | A string equal to the base name of a file in lxx's input index                                         | error, skipped without an index | recipes with a `build-local` input |
 
-The base-name check needs the index lxx keeps of files under the input directory (`--input-dir` or `$LXX_INPUT_DIR`). Without one, lint says that it skipped the check.
+The base-name check needs the index lxx keeps of files under the input directory (`--input-dir` or `$LXX_INPUT_DIR`), which it reads as the last build left it. Without one, lint skips the check.
 
 Each finding is one line: the level, the file, the TOML key path and a message. **A finding never quotes a value from the recipe**, so a CI log can't carry text from the work. A key that might be prose is shown as `"…"`.
 

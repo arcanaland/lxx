@@ -15,7 +15,7 @@ from typing import Self
 from lxx.images.bindings import pixel_hash
 from lxx.images.decode import RGBA, DecodeError, decode, is_image
 from lxx.images.hashes import PixelHash
-from lxx.inputs.directory import resolve
+from lxx.inputs.directory import InputError, resolve, root
 from lxx.inputs.store import Row, Store, default_index_path
 from lxx.workers import map_unordered
 
@@ -139,6 +139,23 @@ class PixelIndex:
         rgba, stale = first_with(pixels, self.candidates(pixels, directory))
         self.forget(stale)
         return rgba
+
+
+def indexed_names(input_dir: Path | None = None) -> set[str]:
+    """The base names of the files indexed under the input directory, if there are any"""
+    if input_dir is None:
+        try:
+            input_dir = root()
+        except InputError:
+            return set()
+
+    input_dir = resolve(input_dir)
+    path = default_index_path()
+    if not path.is_file():
+        return set()
+
+    with PixelIndex(path) as index:
+        return index.basenames(input_dir)
 
 
 def first_with(pixels: PixelHash, paths: Iterable[str]) -> tuple[RGBA | None, list[str]]:

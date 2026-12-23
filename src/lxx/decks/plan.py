@@ -4,17 +4,19 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Final
 
-from lxx.decks.content import MANIFEST, MIMETYPE_ENTRY, has_unhashable_character
+from lxx.decks.content import has_unhashable_character
 from lxx.decks.errors import BuildError, UnknownInput
 from lxx.inputs.directory import resolve, root
 from lxx.recipes.build import AssembleDeck, AssemblePack, Hatch
 from lxx.recipes.encoding import Encoding, PngEncoding
 from lxx.recipes.inputs import BuildLocal, Fetched
-from lxx.recipes.load import Loaded
+from lxx.recipes.load import LoadedRecipe
 from lxx.recipes.manifest import Recipe
+from lxx.recipes.package import lands_in_recipe
+from lxx.recipes.toml import OUTPUT_DIR
 
 DEFAULT_ENCODING: Final = PngEncoding(format="png")
 
@@ -23,7 +25,7 @@ DEFAULT_ENCODING: Final = PngEncoding(format="png")
 class DeckPlan:
     """The build plan for a deck"""
 
-    loaded: Loaded
+    loaded: LoadedRecipe
     method: AssembleDeck
     encoding: Encoding
     directories: Mapping[str, Path]
@@ -31,7 +33,8 @@ class DeckPlan:
 
     @property
     def slug(self) -> str:
-        return self.loaded.recipe.recipe.slug
+        """The deck's own name, which its directory and package file take"""
+        return self.loaded.recipe.output.slug
 
     @property
     def cards(self) -> int:
@@ -51,7 +54,9 @@ class DeckSummary:
     encoding: Encoding
 
 
-def summarize_deck(loaded: Loaded, encoding: Encoding | None = None) -> DeckSummary | None:
+def summarize_deck(
+    loaded: LoadedRecipe, encoding: Encoding | None = None
+) -> DeckSummary | None:
     """What the recipe's deck build writes, or None if its build isn't a deck"""
     method = loaded.recipe.build
     if not isinstance(method, AssembleDeck):
@@ -64,7 +69,7 @@ def summarize_deck(loaded: Loaded, encoding: Encoding | None = None) -> DeckSumm
 
 
 def plan_deck(
-    loaded: Loaded,
+    loaded: LoadedRecipe,
     out: Path,
     inputs: Mapping[str, Path] | None = None,
     input_dir: Path | None = None,
@@ -78,7 +83,6 @@ def plan_deck(
     _check_out_dir(loaded.directory, out)
 
     directories = _directories(recipe, dict(inputs or {}), input_dir)
-    _check_files(method)
     _check_paths(loaded, method)
 
     return DeckPlan(loaded, method, encoding, directories)
@@ -116,13 +120,9 @@ def image_inputs(recipe: Recipe) -> list[str]:
 
 
 def _check_out_dir(recipe: Path, out: Path) -> None:
-    try:
-        inside = out.resolve().relative_to(recipe.resolve())
-    except ValueError:
-        return
-
-    if not any(part.startswith(".") for part in inside.parts):
-        raise BuildError("the output directory is inside the recipe")
+    if lands_in_recipe(recipe, out):
+        better = recipe / OUTPUT_DIR
+        raise BuildError(f"that would put the build inside the recipe. Try --out {better}")
 
 
 def _directories(
@@ -155,31 +155,8 @@ def _directories(
     return out
 
 
-def _check_files(method: AssembleDeck) -> None:
-    roots = {f"h{height}" for height in method.deck.heights}
-    seen: set[str] = set()
-
-    for path in method.deck.files:
-        first = PurePosixPath(path).parts[0]
-        if path in (MANIFEST, MIMETYPE_ENTRY) or first in roots:
-            raise BuildError(
-                f"[build.deck].files: {path} would overwrite a file the build writes"
-            )
-
-        if path in seen:
-            raise BuildError(f"[build.deck].files: {path} is listed twice")
-
-        seen.add(path)
-
-
-def _check_paths(loaded: Loaded, method: AssembleDeck) -> None:
-    """Every path the content digest will hold fits on its line"""
-    for i, path in enumerate(method.deck.files):
-        if has_unhashable_character(path):
-            raise BuildError(
-                f"[build.deck].files[{i}]: a path in a deck can't hold a space or a line feed"
-            )
-
+def _check_paths(loaded: LoadedRecipe, method: AssembleDeck) -> None:
+    """Every image's path fits on its line of the content digest"""
     for image_set in method.images:
         for entry in loaded.cards[image_set.input].entries():
             if has_unhashable_character(entry.asset_path):

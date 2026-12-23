@@ -100,6 +100,10 @@ def test_unknown_key(example: RecipeFixture, pointer: str, key: str) -> None:
         put("/recipe/release", "3"),
         put("/recipe/summary", ""),
         put("/output/kind", "spread"),
+        put("/output/identifier", ""),
+        put("/output/identifier", "org.example/esoterica/"),
+        put("/output/identifier", "org.example/esoterica/.."),
+        put("/output/identifier", "org.example/esoterica/two words"),
         put("/output/version", ""),
         put("/output/version", "1.0\n"),
         put("/requires/lxx", "newest"),
@@ -108,6 +112,19 @@ def test_unknown_key(example: RecipeFixture, pointer: str, key: str) -> None:
 )
 def test_rejected_values(patch: PatchOp) -> None:
     assert problems(RecipeFixture.EXAMPLE_TAROT_MEANINGS, patch)
+
+
+@pytest.mark.parametrize(
+    ("identifier", "slug"),
+    [
+        ("org.example/deck/example-tarot", "example-tarot"),
+        ("org.example/deck/pixie/example-tarot", "example-tarot"),
+        ("example-tarot", "example-tarot"),
+    ],
+)
+def test_an_output_is_named_by_its_last_segment(identifier: str, slug: str) -> None:
+    patched = RecipeFixture.EXAMPLE_TAROT.data(put("/output/identifier", identifier))
+    assert parse(patched).output.slug == slug
 
 
 @pytest.mark.parametrize(
@@ -405,6 +422,7 @@ def test_rejected_encodings(encoding: dict[str, object], key: str, message: str 
         ("/build/deck/files/0", "a/../ATTRIBUTION.md", "no .. component"),
         ("/build/images/0/cards", ".cards.toml", "no component that starts with '.'"),
         ("/build/images/0/cards", "lists/.hidden/cards.toml", "starts with '.'"),
+        ("/build/images/0/cards", "dist/cards.toml", "isn't in dist/"),
         ("/build/images/0/cards", "", "relative"),
     ],
 )
@@ -567,3 +585,26 @@ def test_a_deck_content_is_a_hash() -> None:
 
 def test_expect_is_optional() -> None:
     assert parse(DECK.data(remove("/expect"))).expect is None
+
+
+# --- a deck's files ------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("path", "message"),
+    [
+        ("deck.toml", "would overwrite a file the build writes"),
+        ("mimetype", "would overwrite a file the build writes"),
+        ("h1200/notes.md", "would overwrite a file the build writes"),
+        ("ATTRIBUTION.md", "repeats build.deck.files[0]"),
+        ("notes here.md", "a path in a deck can't hold a space or a line feed"),
+        ("notes\nhere.md", "a path in a deck can't hold a space or a line feed"),
+    ],
+)
+def test_a_deck_file_the_build_cant_write(path: str, message: str) -> None:
+    finding = only(DECK, put("/build/deck/files/-", path))
+    assert (finding.key, finding.message) == ("build.deck.files[1]", message)
+
+
+def test_a_deck_file_may_look_like_a_height_the_build_doesnt_write() -> None:
+    parse(DECK.data(put("/build/deck/files/-", "h60/notes.md")))

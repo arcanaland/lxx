@@ -8,7 +8,14 @@ from typing import Annotated, Final, Literal
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from pydantic import AfterValidator, ConfigDict, Field, ValidationError
 
-from lxx.recipes.build import AssembleDeck, Build, ImageSet, OutputKind
+from lxx.recipes.build import (
+    AssembleDeck,
+    AssemblePack,
+    Build,
+    BuildText,
+    ImageSet,
+    OutputKind,
+)
 from lxx.recipes.inputs import Input
 from lxx.recipes.toml import (
     Count,
@@ -53,9 +60,14 @@ class RecipeHeader(Strict):
 
 class Output(Strict):
     kind: OutputKind
-    identifier: Text
+    # Its last segment names the files a build writes
+    identifier: Annotated[str, Field(pattern=r"^([^\r\n]*/)?[A-Za-z0-9][A-Za-z0-9._-]*$")]
     # Free-form and never ordered, as in the deck and esoterica specifications
     version: Annotated[str, Field(pattern=r"^[^\r\n]+$")]
+
+    @property
+    def slug(self) -> str:
+        return self.identifier.rsplit("/", 1)[-1]
 
 
 class Requires(Strict):
@@ -111,6 +123,14 @@ class Recipe(Strict):
         match self.build:
             case AssembleDeck(images=images):
                 return images
+            case _:
+                return []
+
+    def texts(self) -> list[BuildText]:
+        """The method's texts, if it reads any"""
+        match self.build:
+            case AssemblePack(text=texts):
+                return texts
             case _:
                 return []
 
