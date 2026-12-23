@@ -100,6 +100,10 @@ def test_unknown_key(example: RecipeFixture, pointer: str, key: str) -> None:
         put("/recipe/release", "3"),
         put("/recipe/summary", ""),
         put("/output/kind", "spread"),
+        put("/output/identifier", ""),
+        put("/output/identifier", "org.example/esoterica/"),
+        put("/output/identifier", "org.example/esoterica/.."),
+        put("/output/identifier", "org.example/esoterica/two words"),
         put("/output/version", ""),
         put("/output/version", "1.0\n"),
         put("/requires/lxx", "newest"),
@@ -108,6 +112,19 @@ def test_unknown_key(example: RecipeFixture, pointer: str, key: str) -> None:
 )
 def test_rejected_values(patch: PatchOp) -> None:
     assert problems(RecipeFixture.EXAMPLE_TAROT_MEANINGS, patch)
+
+
+@pytest.mark.parametrize(
+    ("identifier", "slug"),
+    [
+        ("org.example/deck/example-tarot", "example-tarot"),
+        ("org.example/deck/pixie/example-tarot", "example-tarot"),
+        ("example-tarot", "example-tarot"),
+    ],
+)
+def test_an_output_is_named_by_its_last_segment(identifier: str, slug: str) -> None:
+    patched = RecipeFixture.EXAMPLE_TAROT.data(put("/output/identifier", identifier))
+    assert parse(patched).output.slug == slug
 
 
 @pytest.mark.parametrize(

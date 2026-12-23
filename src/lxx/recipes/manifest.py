@@ -60,9 +60,14 @@ class RecipeHeader(Strict):
 
 class Output(Strict):
     kind: OutputKind
-    identifier: Text
+    # Its last segment names the files a build writes
+    identifier: Annotated[str, Field(pattern=r"^([^\r\n]*/)?[A-Za-z0-9][A-Za-z0-9._-]*$")]
     # Free-form and never ordered, as in the deck and esoterica specifications
     version: Annotated[str, Field(pattern=r"^[^\r\n]+$")]
+
+    @property
+    def slug(self) -> str:
+        return self.identifier.rsplit("/", 1)[-1]
 
 
 class Requires(Strict):

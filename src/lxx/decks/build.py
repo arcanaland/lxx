@@ -69,7 +69,7 @@ def build_deck(
         container = staging / f"{slug}.tarotdeck"
         sha256 = write_container(deck, container, progress)
 
-        record = staging / f"{slug}.provenance.toml"
+        record = staging / f"{loaded.recipe.recipe.slug}.provenance.toml"
         _write_provenance(
             record,
             plan=plan,

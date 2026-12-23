@@ -10,7 +10,7 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 import tomli_w
-from decks import SLUG, Setup, back_image, card_image, setup
+from decks import RECIPE_SLUG, SLUG, Setup, back_image, card_image, setup
 from images import encode, image, write
 from PIL import Image
 from recipes import RecipeFixture, put, remove
@@ -60,8 +60,8 @@ def test_a_deck_is_written_packed_and_recorded(
 
     assert built.container == s.out / f"{SLUG}.tarotdeck"
     assert sorted(p.name for p in s.out.iterdir()) == [
+        f"{RECIPE_SLUG}.provenance.toml",
         SLUG,
-        f"{SLUG}.provenance.toml",
         f"{SLUG}.tarotdeck",
     ]
     assert sorted(_files(built.deck)) == [

@@ -177,8 +177,10 @@ The package the recipe builds. REQUIRED. A recipe builds exactly one package.
 | Key          | Type   | Required | Meaning                                                                             |
 | ------------ | ------ | -------- | ----------------------------------------------------------------------------------- |
 | `kind`       | string | yes      | `"esoterica"` or `"deck"`                                                           |
-| `identifier` | string | yes      | The package's identifier. Non-empty                                                 |
+| `identifier` | string | yes      | The package's identifier. Its last segment names the files a build writes           |
 | `version`    | string | yes      | The package's own version. A non-empty, one-line, free-form string with no ordering |
+
+The identifier's **last segment** is what follows its last `/`, or all of it if it has none. It MUST match `[A-Za-z0-9][A-Za-z0-9._-]*`, so it's safe as a file name.
 
 ### 3.4 `[requires]`
 
@@ -383,7 +385,7 @@ The mask's bounds and the crop are in pixel edges of the rotated source image: p
 
 **The encoding** is a delivery choice and no part of the content. Every image of a deck has one encoding. `[build.deck.encoding]` ([§5.2.1](#521-builddeck)) is the recipe author's default, and a builder MAY override it. A PNG is 8-bit RGBA, opaque or not, at its zlib level, with no chunks but `IHDR`, `IDAT` and `IEND`. A WebP is a still image with no metadata: lossless (`VP8L`), or lossy at its quality, with its alpha stored losslessly. PNG and lossless WebP keep every pixel, including the color of a fully transparent one, so decoding a deck's images gives back its content. Lossy WebP doesn't, and the color of a fully transparent pixel in it is unspecified.
 
-**The package.** A deck's package file is a `.tarotdeck` container (DECK.md §2.4). It holds the manifest as `deck.toml`, each of `[build.deck].files` at its included path, and each image at `h<height>/<asset path>` with its encoding's extension. A file in `files` MUST NOT be `deck.toml` or `mimetype`, lie under an `h<height>/` the build writes, or be listed twice. The container is a zip built by the recipe package's rule ([§10](#10-the-recipe-package)), except that its first entry is `mimetype`, holding `application/vnd.arcana-land.tarotdeck+zip`, before the rest in sorted order.
+**The package.** A deck's package file is a `.tarotdeck` container (DECK.md §2.4). It holds the manifest as `deck.toml`, each of `[build.deck].files` at its included path, and each image at `h<height>/<asset path>` with its encoding's extension. A file in `files` MUST NOT be `deck.toml` or `mimetype`, lie under an `h<height>/` the build writes, or be listed twice. The container is a zip built by the recipe package's rule ([§10](#10-the-recipe-package)), except that its first entry is `mimetype`, holding `application/vnd.arcana-land.tarotdeck+zip`, before the rest in sorted order. lxx names the file `<name>.tarotdeck` and writes the same deck as a directory, `<name>/`, beside it, where `<name>` is the last segment of `[output].identifier` ([§3.3](#33-output)).
 
 The mask's antialiasing and the filter's exact weights are lxx's, which tests the pixels they give against fixed hashes. The encoders' bytes aren't part of the content, so they may differ between builders, and between CPUs.
 
@@ -684,7 +686,7 @@ A builder builds a recipe in this order:
 
 A failure anywhere stops the build, and the builder writes no package.
 
-**The provenance record** is written beside the package. It lists the recipe's identifier, release and recipe package hash ([§10](#10-the-recipe-package)), the output's identifier, version and package hash, the builder's version and those of the libraries that fix the output's content, the build method, the settings that fix the content, and each entry by its kind, key, input, binding and binding hash. For a deck it also records the content digest ([§8.5](#85-deck-content)) and each image's pixel hash at each height, and, without checking them, the encoding the build used and its package file's sha256. It names no path, file name, time or host, so two builds of one recipe write the same record. lxx writes it as `<slug>.provenance.toml`.
+**The provenance record** is written beside the package. It lists the recipe's identifier, release and recipe package hash ([§10](#10-the-recipe-package)), the output's identifier, version and package hash, the builder's version and those of the libraries that fix the output's content, the build method, the settings that fix the content, and each entry by its kind, key, input, binding and binding hash. For a deck it also records the content digest ([§8.5](#85-deck-content)) and each image's pixel hash at each height, and, without checking them, the encoding the build used and its package file's sha256. It names no path, file name, time or host, so two builds of one recipe write the same record. lxx writes it as `<kind>-<slug>.provenance.toml`, after the last segment of `[recipe].identifier` ([§3.2](#32-recipe)), since a deck and its companion pack may share a name.
 
 ## 12. Linting (Informative)
 

@@ -57,7 +57,7 @@ def styled_status(line: str) -> Text:
 
 
 def phase_details(loaded: LoadedRecipe, override: Encoding | None) -> dict[Phase, str]:
-    slug = loaded.recipe.recipe.slug
+    slug = loaded.recipe.output.slug
     out: dict[Phase, str] = {"packing": f"{slug}.tarotdeck"}
     summary = summarize_deck(loaded, override)
 

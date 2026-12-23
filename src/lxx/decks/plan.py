@@ -33,7 +33,8 @@ class DeckPlan:
 
     @property
     def slug(self) -> str:
-        return self.loaded.recipe.recipe.slug
+        """The deck's own name, which its directory and package file take"""
+        return self.loaded.recipe.output.slug
 
     @property
     def cards(self) -> int:
