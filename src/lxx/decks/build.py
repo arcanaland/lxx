@@ -19,7 +19,7 @@ from lxx.hashes import FileSha256
 from lxx.inputs.index import PixelIndex
 from lxx.recipes import package
 from lxx.recipes.encoding import Encoding
-from lxx.recipes.load import Loaded
+from lxx.recipes.load import LoadedRecipe
 from lxx.recipes.manifest import Recipe
 
 
@@ -43,7 +43,7 @@ def _quiet(step: Step) -> None:
 
 
 def build_deck(
-    loaded: Loaded,
+    loaded: LoadedRecipe,
     out: Path,
     inputs: Mapping[str, Path] | None = None,
     progress: Progress = _quiet,

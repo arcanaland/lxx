@@ -1,8 +1,4 @@
-"""Checking a recipe before it's published
-
-A finding names a file and a key path but never quotes a value from the recipe, so a CI log
-can't carry text from the work it builds.
-"""
+"""Checking a recipe for issues."""
 
 from __future__ import annotations
 
@@ -32,10 +28,7 @@ _ENCODED: Final = re.compile(r"[A-Za-z0-9+/]{100,}")
 def lint_recipe(
     directory: Path, *, strict: bool = False, input_names: Collection[str] | None = None
 ) -> list[Finding]:
-    """Every problem found in a recipe directory
-
-    `input_names` are the base names of the builder's own files, which a recipe must not hold.
-    """
+    """Lint a recipe and return a list of issues found"""
     files, found = scan_package(directory)
     recipe: Recipe | None = None
 
@@ -81,7 +74,7 @@ def _file_problems(directory: Path, file: PackageFile) -> Iterator[Finding]:
 
     for number, line in enumerate(text.split("\n"), 1):
         if _ENCODED.search(line):
-            message = "100 or more base64 characters in a row: a recipe holds no encoded data"
+            message = "100 or more base64 characters in a row: encoded data?"
             yield Finding("error", name, f"line {number}", message)
 
     if _is_toml(name):
@@ -100,7 +93,7 @@ def _unreferenced(recipe: Recipe, files: list[PackageFile]) -> Iterator[Finding]
 
     for name, _ in files:
         if name not in referenced:
-            yield Finding("warning", name, "-", "nothing references this file; pack ships it")
+            yield Finding("warning", name, "-", "nothing references this file")
 
 
 # ---------------------------------------------------------------------------
@@ -174,12 +167,12 @@ def _text_problems(
     directory: Path, files: list[PackageFile], input_names: Collection[str] | None
 ) -> Iterator[Finding]:
     if input_names is None:
-        message = "no index of the input directory, so file names weren't checked against it"
+        message = "no index of the input directory"
         yield Finding("note", manifest.FILE, "-", message)
 
     for name, _ in files:
         if not _is_toml(name):
-            message = "not TOML, so lint can't check it for text from the work"
+            message = "not TOML"
             yield Finding("warning", name, "-", message)
             continue
 

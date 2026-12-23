@@ -26,7 +26,7 @@ def lint_command(
     strict: Annotated[bool, cyclopts.Parameter(negative=())] = False,
     input_dir: Path | None = None,
 ) -> int:
-    """Check a recipe before publishing it.
+    """Check a recipe for issues.
 
     Parameters
     ----------
@@ -48,7 +48,7 @@ def pack_command(
     output: Annotated[Path | None, cyclopts.Parameter(alias="-o")] = None,
     input_dir: Path | None = None,
 ) -> int:
-    """Lint a recipe, then write its package.
+    """Package a recipe.
 
     Parameters
     ----------

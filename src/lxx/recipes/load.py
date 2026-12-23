@@ -15,7 +15,7 @@ from lxx.recipes.toml import Finding, RecipeError, keypath
 
 
 @dataclass(frozen=True, slots=True)
-class Loaded:
+class LoadedRecipe:
     """A recipe whose every file has been read once, validated and checked"""
 
     directory: Path
@@ -33,7 +33,7 @@ def parse(data: dict[str, object]) -> CheckedRecipe:
     return check_recipe(manifest.validate(data))
 
 
-def load(directory: Path) -> Loaded:
+def load(directory: Path) -> LoadedRecipe:
     """Read, validate and check a recipe directory, or raise every problem found in it"""
     return load_includes(directory, load_manifest(directory))
 
@@ -43,7 +43,7 @@ def load_manifest(directory: Path) -> CheckedRecipe:
     return parse(read_toml(directory, manifest.FILE))
 
 
-def load_includes(directory: Path, recipe: CheckedRecipe) -> Loaded:
+def load_includes(directory: Path, recipe: CheckedRecipe) -> LoadedRecipe:
     """Read, validate and check every file a recipe's manifest names"""
     problems = [
         Finding("error", manifest.FILE, keypath(key), message)
@@ -86,7 +86,7 @@ def load_includes(directory: Path, recipe: CheckedRecipe) -> Loaded:
     if problems:
         raise RecipeError(problems)
 
-    return Loaded(directory, recipe, lists, spans, drops)
+    return LoadedRecipe(directory, recipe, lists, spans, drops)
 
 
 def _include_problem(directory: Path, include: str) -> str | None:

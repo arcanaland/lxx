@@ -13,7 +13,7 @@ from lxx.inputs.directory import resolve, root
 from lxx.recipes.build import AssembleDeck, AssemblePack, Hatch
 from lxx.recipes.encoding import Encoding, PngEncoding
 from lxx.recipes.inputs import BuildLocal, Fetched
-from lxx.recipes.load import Loaded
+from lxx.recipes.load import LoadedRecipe
 from lxx.recipes.manifest import Recipe
 
 DEFAULT_ENCODING: Final = PngEncoding(format="png")
@@ -23,7 +23,7 @@ DEFAULT_ENCODING: Final = PngEncoding(format="png")
 class DeckPlan:
     """The build plan for a deck"""
 
-    loaded: Loaded
+    loaded: LoadedRecipe
     method: AssembleDeck
     encoding: Encoding
     directories: Mapping[str, Path]
@@ -51,7 +51,9 @@ class DeckSummary:
     encoding: Encoding
 
 
-def summarize_deck(loaded: Loaded, encoding: Encoding | None = None) -> DeckSummary | None:
+def summarize_deck(
+    loaded: LoadedRecipe, encoding: Encoding | None = None
+) -> DeckSummary | None:
     """What the recipe's deck build writes, or None if its build isn't a deck"""
     method = loaded.recipe.build
     if not isinstance(method, AssembleDeck):
@@ -64,7 +66,7 @@ def summarize_deck(loaded: Loaded, encoding: Encoding | None = None) -> DeckSumm
 
 
 def plan_deck(
-    loaded: Loaded,
+    loaded: LoadedRecipe,
     out: Path,
     inputs: Mapping[str, Path] | None = None,
     input_dir: Path | None = None,
@@ -154,7 +156,7 @@ def _directories(
     return out
 
 
-def _check_paths(loaded: Loaded, method: AssembleDeck) -> None:
+def _check_paths(loaded: LoadedRecipe, method: AssembleDeck) -> None:
     """Every image's path fits on its line of the content digest"""
     for image_set in method.images:
         for entry in loaded.cards[image_set.input].entries():

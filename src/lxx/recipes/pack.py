@@ -20,12 +20,12 @@ class PackedRecipe:
 
 
 def pack_recipe(directory: Path, output: Path | None = None) -> PackedRecipe:
-    """Write a linted recipe's package, by default to dist/recipes/<slug>.zip"""
+    """Create a recipe package and write it by default to dist/recipes/<slug>.zip"""
     if output is None:
         output = Path("dist", "recipes", f"{load_manifest(directory).recipe.slug}.zip")
 
     if output.resolve().is_relative_to(directory.resolve()):
-        raise PackageError("the output is inside the recipe: pass --output a path outside it")
+        raise PackageError("the output is inside the recipe")
 
     data = create_package(directory)
     partial = output.with_name(f"{output.name}.part")
