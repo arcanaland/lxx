@@ -38,7 +38,7 @@ def _lxx(*tokens: str) -> int:
 
 
 def found(directory: Path, *, strict: bool = False) -> list[tuple[str, str, str]]:
-    findings = lint_recipe(directory, strict=strict, input_names=())
+    findings = lint_recipe(directory, strict=strict)
     return [(f.level, f.file, f.key) for f in findings]
 
 
@@ -46,12 +46,9 @@ def found(directory: Path, *, strict: bool = False) -> list[tuple[str, str, str]
 def test_every_example_passes(
     example: RecipeFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert lint_recipe(example.directory, input_names=()) == []
+    assert lint_recipe(example.directory) == []
     assert _lxx("lint", str(example.directory)) == OK
-    # Only a recipe over the builder's own files is checked against their names
-    notes = capsys.readouterr().out.splitlines()
-    assert len(notes) == (example in (LOCAL_DECK, LOCAL_BOOK))
-    assert all(line.startswith("note: ") for line in notes)
+    assert capsys.readouterr().out == ""
 
 
 # --- every file ------------------------------------------------------------------
@@ -227,7 +224,7 @@ def test_names_come_from_the_index_a_build_left(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     s = setup(tmp_path, monkeypatch, put("/recipe/summary", "the-back.png"))
-    assert indexed_names() is None
+    assert indexed_names() == set()
     # Looking for an index doesn't make one
     assert not (tmp_path / "cache").exists()
 
@@ -235,10 +232,10 @@ def test_names_come_from_the_index_a_build_left(
         index.refresh(s.scans)
 
     assert indexed_names() == {"front-of-the-fool.png", "the-back.png"}
-    assert indexed_names(s.recipe) is None
+    assert indexed_names(s.recipe) == set()
 
     monkeypatch.delenv("LXX_INPUT_DIR")
-    assert indexed_names() is None
+    assert indexed_names() == set()
     assert _lxx("lint", str(s.recipe), "--input-dir", str(s.scans)) == FAILED
     out = capsys.readouterr().out
     assert "recipe.summary: the name of a file in the input directory" in out
@@ -292,6 +289,6 @@ def test_a_span_file_isnt_quoted(tmp_path: Path) -> None:
     directory = LOCAL_BOOK.copy(tmp_path)
     span = {"lines": "Velvet 1", "sha256": "Thunder", "claim": "x", "shape": "Lantern"}
     (directory / "spans.toml").write_text(tomli_w.dumps({"span": [span]}))
-    findings = lint_recipe(directory, input_names=())
+    findings = lint_recipe(directory)
     assert len(findings) == 3
     assert not any(w in str(f) for f in findings for w in ("Velvet", "Thunder", "Lantern"))

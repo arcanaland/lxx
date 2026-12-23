@@ -141,24 +141,21 @@ class PixelIndex:
         return rgba
 
 
-def indexed_names(input_dir: Path | None = None) -> set[str] | None:
-    """The base names of the files indexed under the input directory, as last indexed
-
-    None if there's no input directory or nothing under it has been indexed.
-    """
+def indexed_names(input_dir: Path | None = None) -> set[str]:
+    """The base names of the files indexed under the input directory, if there are any"""
     if input_dir is None:
         try:
             input_dir = root()
         except InputError:
-            return None
+            return set()
 
     input_dir = resolve(input_dir)
     path = default_index_path()
     if not path.is_file():
-        return None
+        return set()
 
     with PixelIndex(path) as index:
-        return index.basenames(input_dir) or None
+        return index.basenames(input_dir)
 
 
 def first_with(pixels: PixelHash, paths: Iterable[str]) -> tuple[RGBA | None, list[str]]:

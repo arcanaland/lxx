@@ -26,7 +26,7 @@ _ENCODED: Final = re.compile(r"[A-Za-z0-9+/]{100,}")
 
 
 def lint_recipe(
-    directory: Path, *, strict: bool = False, input_names: Collection[str] | None = None
+    directory: Path, *, strict: bool = False, input_names: Collection[str] = ()
 ) -> list[Finding]:
     """Lint a recipe and return a list of issues found"""
     files, found = scan_package(directory)
@@ -164,12 +164,8 @@ RULES: Final[tuple[Callable[[Recipe], Iterator[Finding]], ...]] = (
 
 
 def _text_problems(
-    directory: Path, files: list[PackageFile], input_names: Collection[str] | None
+    directory: Path, files: list[PackageFile], input_names: Collection[str]
 ) -> Iterator[Finding]:
-    if input_names is None:
-        message = "no index of the input directory"
-        yield Finding("note", manifest.FILE, "-", message)
-
     for name, _ in files:
         if not _is_toml(name):
             message = "not TOML"
@@ -187,7 +183,7 @@ def _text_problems(
                 message = f"{len(value)} characters, over the {MAX_STRING} a string may have"
                 yield Finding("error", name, keypath(key), message)
 
-            if input_names is not None and value in input_names:
+            if value in input_names:
                 message = "the name of a file in the input directory"
                 # A key can be the name itself, so it's shown as "…"
                 shown = tuple("" if part in input_names else part for part in key)

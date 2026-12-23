@@ -53,7 +53,7 @@ Include = Annotated[str, AfterValidator(_include)]
 # Findings
 # ---------------------------------------------------------------------------
 
-Level = Literal["error", "warning", "note"]
+Level = Literal["error", "warning"]
 _BARE = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
 _QUOTABLE = _BARE | frozenset(".*")
 
