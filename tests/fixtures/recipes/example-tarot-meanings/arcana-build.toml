@@ -1,7 +1,7 @@
 format = 1
 
 [recipe]
-identifier = "org.example/recipe/example-tarot-meanings"
+identifier = "org.example/recipe/esoterica-example-tarot-meanings"
 release = 1
 summary = "Builds the esoterica pack for the Example Tarot deck"
 

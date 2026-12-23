@@ -347,7 +347,7 @@ def test_provenance_records_the_build_and_names_no_file(
     record = tomllib.loads(text)
 
     assert record["format"] == 1
-    assert record["recipe"]["identifier"] == "example.standard/recipe/standard-tarot"
+    assert record["recipe"]["identifier"] == "example.standard/recipe/deck-standard-tarot"
     assert len(record["recipe"]["sha256"]) == 64
     assert record["output"]["sha256"] == built.sha256
     assert record["output"]["content"] == built.content

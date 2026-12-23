@@ -42,6 +42,15 @@ def method_builds_the_output(recipe: Recipe) -> Iterator[Finding]:
             yield _error(("build", "method"), message)
 
 
+def identifier_names_the_kind(recipe: Recipe) -> Iterator[Finding]:
+    """A deck and its book often share a slug, so the kind keeps their recipes apart"""
+    prefix = f"{recipe.output.kind}-"
+    slug = recipe.recipe.slug
+    if not slug.startswith(prefix) or slug == prefix:
+        message = f"must end in /recipe/{prefix}<slug>, to match [output].kind"
+        yield _error(("recipe", "identifier"), message)
+
+
 def reads_are_sound(recipe: Recipe) -> Iterator[Finding]:
     """Each input a method names exists, is named once, and isn't vendored"""
     names = {item.name for item in recipe.input}
@@ -98,6 +107,7 @@ def expect_fits_the_method(recipe: Recipe) -> Iterator[Finding]:
 RULES: Final[tuple[Callable[[Recipe], Iterator[Finding]], ...]] = (
     unique_names,
     method_builds_the_output,
+    identifier_names_the_kind,
     reads_are_sound,
     accepted_fits_the_use,
     counts_fit_the_output,

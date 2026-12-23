@@ -42,7 +42,7 @@ def _specifier(value: str) -> str:
 class RecipeHeader(Strict):
     release: Annotated[int, Field(ge=1)]
 
-    # format matches ${REALM}/recipe/${SLUG}
+    # format matches ${REALM}/recipe/${KIND}-${SLUG}, and the rules check the kind
     identifier: Annotated[str, Field(pattern=r"^[^/\s]+/recipe/[A-Za-z0-9][A-Za-z0-9._-]*$")]
     summary: Text
 
@@ -54,13 +54,8 @@ class RecipeHeader(Strict):
 class Output(Strict):
     kind: OutputKind
     identifier: Text
-    # No leading zeros
-    version: Annotated[str, Field(pattern=r"^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))*$")]
-
-    @property
-    def parts(self) -> tuple[int, ...]:
-        """The version as a tuple of integers (to match reliquary)"""
-        return tuple(int(part) for part in self.version.split("."))
+    # Free-form and never ordered, as in the deck and esoterica specifications
+    version: Annotated[str, Field(pattern=r"^[^\r\n]+$")]
 
 
 class Requires(Strict):

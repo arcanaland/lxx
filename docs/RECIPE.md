@@ -164,21 +164,21 @@ A builder MUST read `format` before validating any other key, and MUST refuse a 
 
 The recipe's own identity. REQUIRED.
 
-| Key          | Type        | Required | Meaning                                                                                          |
-| ------------ | ----------- | -------- | ------------------------------------------------------------------------------------------------ |
-| `identifier` | string      | yes      | `<realm>/recipe/<slug>`. The realm contains no `/` or whitespace.                                |
-| `release`    | integer ≥ 1 | yes      | The recipe's own revision. It increases when the recipe changes but its output's version doesn't |
-| `summary`    | string      | yes      | A non-empty, one-line description                                                                |
+| Key          | Type        | Required | Meaning                                                                                                                         |
+| ------------ | ----------- | -------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `identifier` | string      | yes      | `<realm>/recipe/<kind>-<slug>`, where `<kind>` is `[output].kind` ([§3.3](#33-output)). The realm contains no `/` or whitespace |
+| `release`    | integer ≥ 1 | yes      | The recipe's own revision. It increases when the recipe changes but its output's version doesn't                                |
+| `summary`    | string      | yes      | A non-empty, one-line description                                                                                               |
 
 ### 3.3 `[output]`
 
 The package the recipe builds. REQUIRED. A recipe builds exactly one package.
 
-| Key          | Type   | Required | Meaning                                                                                                                 |
-| ------------ | ------ | -------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `kind`       | string | yes      | `"esoterica"` or `"deck"`                                                                                               |
-| `identifier` | string | yes      | The package's identifier. Non-empty                                                                                     |
-| `version`    | string | yes      | Dot-separated non-negative integers without leading zeros, such as `"1.0"` or `"1.0.0"`, compared as tuples of integers |
+| Key          | Type   | Required | Meaning                                                                             |
+| ------------ | ------ | -------- | ----------------------------------------------------------------------------------- |
+| `kind`       | string | yes      | `"esoterica"` or `"deck"`                                                           |
+| `identifier` | string | yes      | The package's identifier. Non-empty                                                 |
+| `version`    | string | yes      | The package's own version. A non-empty, one-line, free-form string with no ordering |
 
 ### 3.4 `[requires]`
 
@@ -722,7 +722,6 @@ The checks that keep text out apply only to recipes with a `build-local` input, 
 | Which Unicode version `nfc` and the whitespace definition follow. lxx's Python 3.14 has Unicode 16.0, and Python 3.15 has 17.0                              | This document ([§8.2](#82-normalizations))     |
 | Whether `[output].identifier` must be a qualified identifier with a type segment matching `kind`                                                            | This document ([§3.3](#33-output))             |
 | Whether a recipe zip needs DECK.md's rule of a stored `mimetype` entry first. If it's adopted, recipes already published keep their bytes                   | specifications ([§10](#10-the-recipe-package)) |
-| The catalog entry's version string (`<output version>-<release>` or otherwise)                                                                              | reliquary ([§1.1](#11-scope-and-design-goals)) |
 
 ## Appendix B: Examples
 
@@ -734,7 +733,7 @@ Hashes in these examples are invented.
 format = 1
 
 [recipe]
-identifier = "org.example/recipe/example-tarot-meanings"
+identifier = "org.example/recipe/esoterica-example-tarot-meanings"
 release = 1
 summary = "Builds the esoterica pack for the Example Tarot deck"
 
@@ -858,7 +857,7 @@ spans = "spans.extra-majors.toml"
 format = 1
 
 [recipe]
-identifier = "org.example/recipe/example-tarot"
+identifier = "org.example/recipe/deck-example-tarot"
 release = 2
 summary = "Builds the Example Tarot .tarotdeck package."
 

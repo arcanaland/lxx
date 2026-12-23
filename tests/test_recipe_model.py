@@ -44,7 +44,7 @@ def test_examples_have_what_they_say() -> None:
     assert parse(RecipeFixture.EXAMPLE_TAROT.data()).output.kind == "deck"
     assert parse(RecipeFixture.EXAMPLE_TAROT_MEANINGS.data()).output.kind == "esoterica"
     supplied = parse(RecipeFixture.STANDARD_TAROT_MEANINGS.data())
-    assert supplied.recipe.slug == "standard-tarot-meanings"
+    assert supplied.recipe.slug == "esoterica-standard-tarot-meanings"
 
 
 # --- format, before anything else ----------------------------------------------
@@ -100,12 +100,8 @@ def test_unknown_key(example: RecipeFixture, pointer: str, key: str) -> None:
         put("/recipe/release", "3"),
         put("/recipe/summary", ""),
         put("/output/kind", "spread"),
-        put("/output/version", "1.0-3"),
-        put("/output/version", "v1"),
-        put("/output/version", "1.01"),
-        put("/output/version", "01.0"),
-        put("/output/version", "1..0"),
-        put("/output/version", "1.0."),
+        put("/output/version", ""),
+        put("/output/version", "1.0\n"),
         put("/requires/lxx", "newest"),
         remove("/requires"),
     ],
@@ -115,26 +111,32 @@ def test_rejected_values(patch: PatchOp) -> None:
 
 
 @pytest.mark.parametrize(
-    ("version", "parts"),
-    [("0", (0,)), ("1.0", (1, 0)), ("1.0.0", (1, 0, 0)), ("10.20.300", (10, 20, 300))],
+    "version", ["0", "1.0", "1.0.0", "1.01", "v1", "1.0-3", "2nd printing"]
 )
-def test_a_version_is_ordered_as_a_tuple(version: str, parts: tuple[int, ...]) -> None:
+def test_a_version_is_free_form(version: str) -> None:
     output = parse(RecipeFixture.EXAMPLE_TAROT.data(put("/output/version", version))).output
     assert output.version == version
-    assert output.parts == parts
 
 
-def test_versions_that_pep_440_calls_equal_are_distinct() -> None:
-    short, long = (
-        parse(RecipeFixture.EXAMPLE_TAROT.data(put("/output/version", v))).output
-        for v in ("1.0", "1.0.0")
-    )
-    assert short.parts < long.parts
+@pytest.mark.parametrize(
+    ("example", "slug"),
+    [
+        (RecipeFixture.EXAMPLE_TAROT, "example-tarot"),
+        (RecipeFixture.EXAMPLE_TAROT, "esoterica-example-tarot"),
+        (RecipeFixture.EXAMPLE_TAROT, "deck"),
+        (RecipeFixture.EXAMPLE_TAROT, "deck-"),
+        (RecipeFixture.EXAMPLE_TAROT_MEANINGS, "deck-example-tarot-meanings"),
+    ],
+)
+def test_the_slug_starts_with_the_output_kind(example: RecipeFixture, slug: str) -> None:
+    finding = only(example, put("/recipe/identifier", f"org.example/recipe/{slug}"))
+    assert finding.key == "recipe.identifier"
+    assert "to match [output].kind" in finding.message
 
 
 def test_messages_never_quote_the_value() -> None:
     finding = only(
-        RecipeFixture.EXAMPLE_TAROT_MEANINGS, put("/output/version", "Velvet-Thunder")
+        RecipeFixture.EXAMPLE_TAROT_MEANINGS, put("/output/version", "Velvet\nThunder")
     )
     assert finding.key == "output.version"
     assert "Velvet" not in str(finding)
@@ -304,10 +306,11 @@ def test_a_hatch_builds_any_output_and_has_no_subtables() -> None:
 
 
 def test_a_method_builds_its_own_kind() -> None:
-    finding = only(DECK, put("/output/kind", "esoterica"))
+    finding, identifier = problems(DECK, put("/output/kind", "esoterica"))
+    assert identifier.key == "recipe.identifier"
     assert finding.key == "build.method"
     assert finding.message == 'assemble-deck/1 builds [output].kind = "deck"'
-    method, counts = problems(PACK, put("/output/kind", "deck"))
+    method, _, counts = problems(PACK, put("/output/kind", "deck"))
     assert method.message == 'assemble-pack/1 builds [output].kind = "esoterica"'
     assert (counts.key, counts.message) == (
         'expect."passages.*"',
