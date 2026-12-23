@@ -55,7 +55,7 @@ def pack_command(
     recipe
         The recipe directory
     output
-        The zip to write. Defaults to dist/recipes/, named after the recipe.
+        The zip to write. Defaults to a zip in dist/ named after the recipe.
     input_dir
         Directory for build-local inputs. Defaults to $LXX_INPUT_DIR.
     """

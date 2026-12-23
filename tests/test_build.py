@@ -25,6 +25,7 @@ from lxx.images.bindings import pixel_hash
 from lxx.images.decode import decode
 from lxx.recipes.encoding import Encoding, PngEncoding, WebpEncoding
 from lxx.recipes.load import load
+from lxx.recipes.package import create_package
 
 # A change here means every deck's content changed: see test_scale's pinned pixels first
 CONTENT = "20ec9460fc8f7652e182b76317f5cc79c66be395eddcc6edfb16cda1eddb183f"
@@ -423,10 +424,19 @@ def test_an_output_inside_the_recipe_is_refused(
 ) -> None:
     s = setup(tmp_path, monkeypatch)
     with pytest.raises(BuildError, match="inside the recipe"):
-        _build(s, s.recipe / "dist")
-    assert not (s.recipe / "dist").exists()
-    # A path starting with . is outside the recipe and its package
-    assert _build(s, s.recipe / ".dist").content == CONTENT
+        _build(s, s.recipe / "built")
+    assert not (s.recipe / "built").exists()
+
+
+@pytest.mark.parametrize("out", ["dist", "dist/webp", ".built"])
+def test_an_output_in_the_recipes_dist_isnt_part_of_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, out: str
+) -> None:
+    s = setup(tmp_path, monkeypatch)
+    before = create_package(s.recipe)
+    assert _build(s, s.recipe / out).content == CONTENT
+    assert create_package(s.recipe) == before
+    assert _build(s, s.recipe / out).content == CONTENT
 
 
 def test_a_fetched_image_input_isnt_built_yet(

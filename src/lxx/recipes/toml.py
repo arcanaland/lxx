@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import PurePosixPath
-from typing import Annotated, Literal, override
+from typing import Annotated, Final, Literal, override
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError
 from pydantic_core import PydanticCustomError
@@ -31,6 +31,16 @@ class Strict(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+OUTPUT_DIR: Final = "dist"
+"""The directory at a recipe's root for what's built from it, which is no part of the recipe"""
+
+
+def is_recipe_path(path: PurePosixPath) -> bool:
+    """Whether a path relative to a recipe's root is part of the recipe"""
+    parts = path.parts
+    return parts[:1] != (OUTPUT_DIR,) and not any(part.startswith(".") for part in parts)
+
+
 def _include(value: str) -> str:
     # The path's own rules. Whether it names a file is the loader's to check.
     if not value or value.startswith("/") or "\\" in value:
@@ -40,6 +50,8 @@ def _include(value: str) -> str:
         raise fail("an included path has no .. component")
     if any(part.startswith(".") for part in parts):
         raise fail("an included path has no component that starts with '.'")
+    if not is_recipe_path(PurePosixPath(value)):
+        raise fail(f"an included path isn't in {OUTPUT_DIR}/, which is for built files")
     return value
 
 

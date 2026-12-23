@@ -15,6 +15,8 @@ from lxx.recipes.encoding import Encoding, PngEncoding
 from lxx.recipes.inputs import BuildLocal, Fetched
 from lxx.recipes.load import LoadedRecipe
 from lxx.recipes.manifest import Recipe
+from lxx.recipes.package import lands_in_recipe
+from lxx.recipes.toml import OUTPUT_DIR
 
 DEFAULT_ENCODING: Final = PngEncoding(format="png")
 
@@ -117,13 +119,9 @@ def image_inputs(recipe: Recipe) -> list[str]:
 
 
 def _check_out_dir(recipe: Path, out: Path) -> None:
-    try:
-        inside = out.resolve().relative_to(recipe.resolve())
-    except ValueError:
-        return
-
-    if not any(part.startswith(".") for part in inside.parts):
-        raise BuildError("the output directory is inside the recipe")
+    if lands_in_recipe(recipe, out):
+        better = recipe / OUTPUT_DIR
+        raise BuildError(f"that would put the build inside the recipe. Try --out {better}")
 
 
 def _directories(

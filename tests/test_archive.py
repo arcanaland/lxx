@@ -74,10 +74,19 @@ FILES = ["arcana-build.toml", "cards.toml", "notes/z.md", "notes/a.md", "Z.md", 
 
 
 def test_entries_leave_out_dot_paths_and_sort_by_utf8(tmp_path: Path) -> None:
-    recipe = _tree(tmp_path / "r", [*FILES, ".editorconfig", ".git/HEAD", "notes/.hidden"])
+    recipe = _tree(
+        tmp_path / "r", [*FILES, ".editorconfig", ".git/HEAD", "notes/.hidden", "dist/a.zip"]
+    )
     names = [name for name, _ in package_files(recipe)]
     assert names == sorted(FILES, key=str.encode)
     assert names[0] == "Z.md" and names[-1] == "é.md"
+
+
+def test_only_dist_at_the_root_is_left_out(tmp_path: Path) -> None:
+    recipe = _tree(tmp_path / "r", ["arcana-build.toml", "notes/dist/a.md", "dist.md"])
+    (recipe / "dist").symlink_to(tmp_path)
+    names = [name for name, _ in package_files(recipe)]
+    assert names == ["arcana-build.toml", "dist.md", "notes/dist/a.md"]
 
 
 def test_the_package_ignores_order_times_and_modes(tmp_path: Path) -> None:

@@ -405,6 +405,7 @@ def test_rejected_encodings(encoding: dict[str, object], key: str, message: str 
         ("/build/deck/files/0", "a/../ATTRIBUTION.md", "no .. component"),
         ("/build/images/0/cards", ".cards.toml", "no component that starts with '.'"),
         ("/build/images/0/cards", "lists/.hidden/cards.toml", "starts with '.'"),
+        ("/build/images/0/cards", "dist/cards.toml", "isn't in dist/"),
         ("/build/images/0/cards", "", "relative"),
     ],
 )

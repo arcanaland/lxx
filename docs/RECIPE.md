@@ -123,7 +123,7 @@ example-tarot-meanings/
 
 A recipe directory MUST NOT contain a symbolic link. Every entry under it is a regular file or a directory.
 
-A path with a component that starts with `.` (such as `.git/` or `.editorconfig`) is outside the recipe. Builders, linters and the package rule ([§10](#10-the-recipe-package)) ignore it and an include MUST NOT name it.
+Two kinds of path are outside the recipe: any path with a component that starts with `.` (such as `.git/` or `.editorconfig`), and `dist` at the recipe's root with everything under it, which is where a builder puts what it builds. Builders, linters and the package rule ([§10](#10-the-recipe-package)) ignore these paths and an include MUST NOT name one.
 
 ### 2.2 File Format and Encoding
 
@@ -140,7 +140,7 @@ A sha256 value is 64 lowercase hexadecimal characters. A size is a non-negative 
 Every key that names a file in the recipe (e.g., `[[input]].path`, `[build.deck].files`) takes an *included path*, which:
 
 - MUST be relative and use `/` as its separator. It MUST NOT start with `/` or contain `\`.
-- MUST NOT contain a `..` component or any component that starts with `.`.
+- MUST NOT contain a `..` component or any component that starts with `.`, and MUST NOT start with a `dist` component.
 - MUST name an existing regular file inside the recipe directory and MUST NOT pass through a symbolic link.
 
 ### 2.4 What a Recipe Holds
@@ -661,7 +661,7 @@ A card list has at least one entry, of any kind: an image set may hold only back
 
 A recipe is published as a zip of its directory, media type `application/vnd.arcana-land.recipe+zip`, built by exactly one rule, so every builder gets the same bytes and the same sha256:
 
-1. Its entries are every regular file under the recipe directory, except any path with a component that starts with `.`. Each entry's name is the file's path relative to the directory, with `/` separators.
+1. Its entries are every regular file under the recipe directory, except the paths outside the recipe ([§2.1](#21-layout)): any with a component that starts with `.`, and `dist` at its root. Each entry's name is the file's path relative to the directory, with `/` separators.
 2. Entries are sorted by the UTF-8 bytes of their names. There are no directory entries.
 3. Every entry is **stored** (compression method 0), not deflated.
 4. Every entry's modification time is `1980-01-01 00:00:00`. Its external attributes are those of a regular file with mode `0644` (`0o100644 << 16`), and its "version made by" names Unix (3).

@@ -54,7 +54,7 @@ def test_the_default_output_is_named_after_the_recipe(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     assert _pack(str(DECK.directory)) == OK
-    assert (tmp_path / "dist" / "recipes" / "deck-example-tarot.zip").is_file()
+    assert (tmp_path / "dist" / "deck-example-tarot.zip").is_file()
 
 
 def test_a_recipe_with_a_lint_error_isnt_packed(
@@ -78,14 +78,30 @@ def test_a_warning_doesnt_stop_a_pack(
     assert capsys.readouterr().err.startswith("warning: notes.md: ")
 
 
+def test_linting_then_packing_in_the_recipe_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(DECK.copy(tmp_path))
+    # The second time, the first package is in dist/
+    for _ in range(2):
+        assert app(["recipe", "lint"], result_action="return_value") == OK
+        assert _pack() == OK
+        captured = capsys.readouterr()
+        assert captured.out.splitlines()[0] == "dist/deck-example-tarot.zip"
+        assert captured.out.splitlines()[2] == f"sha256 {DECK_SHA256}"
+        assert captured.err == ""
+
+
 def test_an_output_inside_the_recipe_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     directory = DECK.copy(tmp_path)
     monkeypatch.chdir(directory)
-    assert _pack() == FAILED
-    assert "inside the recipe" in capsys.readouterr().err
-    assert not (directory / "dist").exists()
+    assert _pack("-o", "deck.zip") == FAILED
+    assert capsys.readouterr().err.splitlines() == [
+        "error: that would put the zip inside the recipe. Try -o dist/deck-example-tarot.zip"
+    ]
+    assert not (directory / "deck.zip").exists()
 
 
 def test_an_output_that_cant_be_written_leaves_nothing(tmp_path: Path) -> None:

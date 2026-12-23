@@ -9,7 +9,8 @@ from pathlib import Path
 
 from lxx.hashes import FileSha256
 from lxx.recipes.load import load_manifest
-from lxx.recipes.package import PackageError, create_package
+from lxx.recipes.package import PackageError, create_package, lands_in_recipe
+from lxx.recipes.toml import OUTPUT_DIR
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,12 +21,14 @@ class PackedRecipe:
 
 
 def pack_recipe(directory: Path, output: Path | None = None) -> PackedRecipe:
-    """Create a recipe package and write it by default to dist/recipes/<slug>.zip"""
+    """Create a recipe package and write it by default to dist/<slug>.zip"""
+    name = f"{load_manifest(directory).recipe.slug}.zip"
     if output is None:
-        output = Path("dist", "recipes", f"{load_manifest(directory).recipe.slug}.zip")
+        output = Path(OUTPUT_DIR, name)
 
-    if output.resolve().is_relative_to(directory.resolve()):
-        raise PackageError("the output is inside the recipe")
+    if lands_in_recipe(directory, output):
+        better = directory / OUTPUT_DIR / name
+        raise PackageError(f"that would put the zip inside the recipe. Try -o {better}")
 
     data = create_package(directory)
     partial = output.with_name(f"{output.name}.part")

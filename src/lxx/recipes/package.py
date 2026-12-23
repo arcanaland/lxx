@@ -6,12 +6,12 @@ import hashlib
 import io
 import os
 import stat
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Final
 
 from lxx.archive import write_zip
 from lxx.hashes import FileSha256
-from lxx.recipes.toml import Finding
+from lxx.recipes.toml import Finding, is_recipe_path
 
 MEDIA_TYPE: Final = "application/vnd.arcana-land.recipe+zip"
 
@@ -30,15 +30,16 @@ def scan_package(directory: Path) -> tuple[list[PackageFile], list[Finding]]:
     refused: list[Finding] = []
 
     for here, dirs, names in os.walk(directory, followlinks=False):
-        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        root = PurePosixPath(Path(here).relative_to(directory).as_posix())
+        dirs[:] = [d for d in dirs if is_recipe_path(root / d)]
         links = [d for d in dirs if Path(here, d).is_symlink()]
 
         for name in (*links, *names):
-            if name.startswith("."):
+            if not is_recipe_path(root / name):
                 continue
 
             path = Path(here, name)
-            entry = path.relative_to(directory).as_posix()
+            entry = str(root / name)
             mode = path.lstat().st_mode
 
             if stat.S_ISLNK(mode):
@@ -62,6 +63,16 @@ def package_files(directory: Path) -> list[PackageFile]:
         raise PackageError(refused[0].message)
 
     return files
+
+
+def lands_in_recipe(directory: Path, output: Path) -> bool:
+    """Whether a file or directory written at `output` would become part of the recipe"""
+    try:
+        inside = output.resolve().relative_to(directory.resolve())
+    except ValueError:
+        return False
+
+    return is_recipe_path(PurePosixPath(inside.as_posix()))
 
 
 def create_package(directory: Path) -> bytes:
