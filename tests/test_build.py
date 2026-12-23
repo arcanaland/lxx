@@ -418,42 +418,6 @@ def test_an_upscale_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert list(s.out.iterdir()) == []
 
 
-@pytest.mark.parametrize(
-    ("files", "message"),
-    [
-        (["deck.toml"], "deck.toml would overwrite"),
-        (["h60/notes.md"], "h60/notes.md would overwrite"),
-        (["ATTRIBUTION.md", "ATTRIBUTION.md"], "listed twice"),
-    ],
-)
-def test_a_file_that_collides_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, files: list[str], message: str
-) -> None:
-    s = setup(tmp_path, monkeypatch)
-    write(s.recipe / "h60" / "notes.md", b"notes\n")
-    manifest = tomllib.loads((s.recipe / "arcana-build.toml").read_text())
-    manifest["build"]["deck"]["files"] = files
-    (s.recipe / "arcana-build.toml").write_text(tomli_w.dumps(manifest))
-    with pytest.raises(BuildError, match=message):
-        _build(s)
-
-
-@pytest.mark.parametrize(
-    "name", ["notes here.md", "notes\nhere.md"], ids=["space", "line-feed"]
-)
-def test_a_file_the_digest_cant_hold_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
-) -> None:
-    s = setup(tmp_path, monkeypatch)
-    write(s.recipe / name, b"notes\n")
-    manifest = tomllib.loads((s.recipe / "arcana-build.toml").read_text())
-    manifest["build"]["deck"]["files"] = ["ATTRIBUTION.md", name]
-    (s.recipe / "arcana-build.toml").write_text(tomli_w.dumps(manifest))
-    with pytest.raises(BuildError, match=r"^\[build\.deck\]\.files\[1\]: ") as caught:
-        _build(s)
-    assert "notes" not in str(caught.value)
-
-
 def test_an_output_inside_the_recipe_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

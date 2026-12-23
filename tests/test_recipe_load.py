@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+import tomli_w
 from recipes import PatchOp, RecipeFixture, put
 
 from lxx.recipes.load import load
@@ -184,3 +185,74 @@ def test_every_card_list_is_read_before_refusing(tmp_path: Path) -> None:
     directory = _second_set(tmp_path, "[[back]]\n")
     (directory / "cards.toml").write_text("[[card]]\n")
     assert {f.file for f in problems(directory)} == {"cards.toml", "backs.toml"}
+
+
+# --- span and drop files ---------------------------------------------------------
+
+
+BOOK = RecipeFixture.EXAMPLE_TAROT_MEANINGS
+HASH = "0" * 16
+
+
+def test_a_pack_loads_its_span_and_drop_files() -> None:
+    loaded = load(BOOK.directory)
+    assert [span.lines for span in loaded.spans["book"].span] == ["1-2", "3-10"]
+    assert [drop.lines for drop in loaded.drops["book"].drop] == ["118-120"]
+    assert load(DECK.directory).spans == {}
+
+
+def _span(lines: str, **fields: object) -> dict[str, object]:
+    return {"lines": lines, "sha256": HASH, "claim": "a heading", **fields}
+
+
+@pytest.mark.parametrize(
+    ("spans", "key"),
+    [
+        ([], "span"),
+        ([_span("0")], "span[0].lines"),
+        ([_span("5-3")], "span[0].lines"),
+        ([_span("1", sha256="0" * 64)], "span[0].sha256"),
+        ([_span("1", key="passages.text")], "span[0]"),
+        ([_span("1", shape="string")], "span[0].shape"),
+        ([_span("3-5"), _span("1-2")], "span[1].lines"),
+        ([_span("1-3"), _span("3-5")], "span[1].lines"),
+        ([_span("1", bogus=1)], "span[0].bogus"),
+    ],
+)
+def test_a_malformed_span_file(
+    tmp_path: Path, spans: list[dict[str, object]], key: str
+) -> None:
+    directory = BOOK.copy(tmp_path)
+    (directory / "spans.toml").write_text(tomli_w.dumps({"span": spans}))
+    finding = only(directory)
+    assert (finding.file, finding.key) == ("spans.toml", key)
+
+
+@pytest.mark.parametrize(
+    ("data", "key"),
+    [
+        ({}, "schema"),
+        ({"schema": 2}, "schema"),
+        ({"schema": 1, "drop": [{"lines": "1"}]}, "drop[0].reason"),
+        ({"schema": 1, "drop": [{"lines": "1", "reason": ""}]}, "drop[0].reason"),
+        (
+            {
+                "schema": 1,
+                "drop": [{"lines": "4-9", "reason": "x"}, {"lines": "1-4", "reason": "x"}],
+            },
+            "drop[0].lines",
+        ),
+    ],
+)
+def test_a_malformed_drop_file(tmp_path: Path, data: dict[str, object], key: str) -> None:
+    directory = BOOK.copy(tmp_path)
+    (directory / "drops.toml").write_text(tomli_w.dumps(data))
+    finding = only(directory)
+    assert (finding.file, finding.key) == ("drops.toml", key)
+
+
+def test_every_broken_include_is_reported(tmp_path: Path) -> None:
+    directory = BOOK.copy(tmp_path)
+    (directory / "spans.toml").write_text("")
+    (directory / "drops.toml").write_text("")
+    assert [f.file for f in problems(directory)] == ["spans.toml", "drops.toml"]

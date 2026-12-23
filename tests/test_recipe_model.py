@@ -567,3 +567,26 @@ def test_a_deck_content_is_a_hash() -> None:
 
 def test_expect_is_optional() -> None:
     assert parse(DECK.data(remove("/expect"))).expect is None
+
+
+# --- a deck's files ------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("path", "message"),
+    [
+        ("deck.toml", "would overwrite a file the build writes"),
+        ("mimetype", "would overwrite a file the build writes"),
+        ("h1200/notes.md", "would overwrite a file the build writes"),
+        ("ATTRIBUTION.md", "repeats build.deck.files[0]"),
+        ("notes here.md", "a path in a deck can't hold a space or a line feed"),
+        ("notes\nhere.md", "a path in a deck can't hold a space or a line feed"),
+    ],
+)
+def test_a_deck_file_the_build_cant_write(path: str, message: str) -> None:
+    finding = only(DECK, put("/build/deck/files/-", path))
+    assert (finding.key, finding.message) == ("build.deck.files[1]", message)
+
+
+def test_a_deck_file_may_look_like_a_height_the_build_doesnt_write() -> None:
+    parse(DECK.data(put("/build/deck/files/-", "h60/notes.md")))

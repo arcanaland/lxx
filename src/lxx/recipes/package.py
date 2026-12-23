@@ -11,6 +11,7 @@ from typing import Final
 
 from lxx.archive import write_zip
 from lxx.hashes import FileSha256
+from lxx.recipes.toml import Finding
 
 MEDIA_TYPE: Final = "application/vnd.arcana-land.recipe+zip"
 
@@ -19,31 +20,48 @@ class PackageError(Exception):
     """Problem packaging the recipe."""
 
 
-def package_files(directory: Path) -> list[tuple[str, Path]]:
-    found: list[tuple[str, Path]] = []
+type PackageFile = tuple[str, Path]
+"""A file's name in the package, and where it is"""
 
-    for here, dirs, files in os.walk(directory, followlinks=False):
-        # no dots or symlinks
+
+def scan_package(directory: Path) -> tuple[list[PackageFile], list[Finding]]:
+    """The files a package holds, and the entries under the directory that it can't"""
+    files: list[PackageFile] = []
+    refused: list[Finding] = []
+
+    for here, dirs, names in os.walk(directory, followlinks=False):
         dirs[:] = [d for d in dirs if not d.startswith(".")]
-        if any(Path(here, d).is_symlink() for d in dirs):
-            raise PackageError("no symbolic links allowed")
+        links = [d for d in dirs if Path(here, d).is_symlink()]
 
-        for name in files:
+        for name in (*links, *names):
             if name.startswith("."):
                 continue
 
             path = Path(here, name)
+            entry = path.relative_to(directory).as_posix()
             mode = path.lstat().st_mode
 
             if stat.S_ISLNK(mode):
-                raise PackageError("no symbolic links allowed")
+                refused.append(Finding("error", entry, "-", "no symbolic links allowed"))
+            elif not stat.S_ISREG(mode):
+                message = "only regular files and directories allowed"
+                refused.append(Finding("error", entry, "-", message))
+            else:
+                files.append((entry, path))
 
-            if not stat.S_ISREG(mode):
-                raise PackageError("only regular files and directories allowed")
+    files.sort(key=lambda item: item[0].encode())
+    refused.sort(key=lambda finding: finding.file)
+    return files, refused
 
-            found.append((path.relative_to(directory).as_posix(), path))
 
-    return sorted(found, key=lambda item: item[0].encode())
+def package_files(directory: Path) -> list[PackageFile]:
+    """The files a package holds, in order, or an error if there's an entry it can't"""
+    files, refused = scan_package(directory)
+
+    if refused:
+        raise PackageError(refused[0].message)
+
+    return files
 
 
 def create_package(directory: Path) -> bytes:

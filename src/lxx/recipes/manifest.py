@@ -8,7 +8,14 @@ from typing import Annotated, Final, Literal
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from pydantic import AfterValidator, ConfigDict, Field, ValidationError
 
-from lxx.recipes.build import AssembleDeck, Build, ImageSet, OutputKind
+from lxx.recipes.build import (
+    AssembleDeck,
+    AssemblePack,
+    Build,
+    BuildText,
+    ImageSet,
+    OutputKind,
+)
 from lxx.recipes.inputs import Input
 from lxx.recipes.toml import (
     Count,
@@ -111,6 +118,14 @@ class Recipe(Strict):
         match self.build:
             case AssembleDeck(images=images):
                 return images
+            case _:
+                return []
+
+    def texts(self) -> list[BuildText]:
+        """The method's texts, if it reads any"""
+        match self.build:
+            case AssemblePack(text=texts):
+                return texts
             case _:
                 return []
 

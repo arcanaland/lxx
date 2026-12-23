@@ -304,7 +304,7 @@ def test_findings_print_their_brackets(
     (s.recipe / "arcana-build.toml").write_text(tomli_w.dumps(manifest))
     assert _lxx("build", str(s.recipe), "--out", str(s.out)) == FAILED
     assert capsys.readouterr().err.splitlines() == [
-        "error: [build.deck].files: deck.toml would overwrite a file the build writes"
+        "error: arcana-build.toml: build.deck.files[0]: would overwrite a file the build writes"
     ]
 
 

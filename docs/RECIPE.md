@@ -704,9 +704,9 @@ A failure anywhere stops the build, and the builder writes no package.
 | A file that isn't TOML, which lint can't check for text                                                | warning                         | recipes with a `build-local` input |
 | A string equal to the base name of a file in lxx's input index                                         | error, skipped without an index | recipes with a `build-local` input |
 
-The base-name check needs the index lxx keeps of files under the input directory (`--input-dir` or `$LXX_INPUT_DIR`). Without one, lint says that it skipped the check.
+The base-name check needs the index lxx keeps of files under the input directory (`--input-dir` or `$LXX_INPUT_DIR`), which it reads as the last build left it. Without one, lint says in a note that it skipped the check.
 
-Each finding is one line: the level, the file, the TOML key path and a message. **A finding never quotes a value from the recipe**, so a CI log can't carry text from the work. A key that might be prose is shown as `"…"`.
+Each finding is one line: the level (`error`, `warning` or `note`), the file, the TOML key path and a message. **A finding never quotes a value from the recipe**, so a CI log can't carry text from the work. A key that might be prose is shown as `"…"`.
 
 The checks that keep text out apply only to recipes with a `build-local` input, which is what they protect. A recipe built entirely from open, fetched works may quote names and short titles from them.
 

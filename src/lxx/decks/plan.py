@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Final
 
-from lxx.decks.content import MANIFEST, MIMETYPE_ENTRY, has_unhashable_character
+from lxx.decks.content import has_unhashable_character
 from lxx.decks.errors import BuildError, UnknownInput
 from lxx.inputs.directory import resolve, root
 from lxx.recipes.build import AssembleDeck, AssemblePack, Hatch
@@ -78,7 +78,6 @@ def plan_deck(
     _check_out_dir(loaded.directory, out)
 
     directories = _directories(recipe, dict(inputs or {}), input_dir)
-    _check_files(method)
     _check_paths(loaded, method)
 
     return DeckPlan(loaded, method, encoding, directories)
@@ -155,31 +154,8 @@ def _directories(
     return out
 
 
-def _check_files(method: AssembleDeck) -> None:
-    roots = {f"h{height}" for height in method.deck.heights}
-    seen: set[str] = set()
-
-    for path in method.deck.files:
-        first = PurePosixPath(path).parts[0]
-        if path in (MANIFEST, MIMETYPE_ENTRY) or first in roots:
-            raise BuildError(
-                f"[build.deck].files: {path} would overwrite a file the build writes"
-            )
-
-        if path in seen:
-            raise BuildError(f"[build.deck].files: {path} is listed twice")
-
-        seen.add(path)
-
-
 def _check_paths(loaded: Loaded, method: AssembleDeck) -> None:
-    """Every path the content digest will hold fits on its line"""
-    for i, path in enumerate(method.deck.files):
-        if has_unhashable_character(path):
-            raise BuildError(
-                f"[build.deck].files[{i}]: a path in a deck can't hold a space or a line feed"
-            )
-
+    """Every image's path fits on its line of the content digest"""
     for image_set in method.images:
         for entry in loaded.cards[image_set.input].entries():
             if has_unhashable_character(entry.asset_path):
