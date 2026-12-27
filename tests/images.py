@@ -8,7 +8,8 @@ import zlib
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+import numpy.typing as npt
+from PIL import Image, ImageFilter
 
 from lxx.images.decode import RGBA
 
@@ -70,3 +71,47 @@ def png16_rgb(width: int, height: int) -> bytes:
         + _chunk(b"IDAT", zlib.compress(row * height))
         + _chunk(b"IEND", b"")
     )
+
+
+FILL = 25
+"""The gray of the field around a drawn card"""
+
+
+def inside_card(
+    width: int, height: int, insets: tuple[float, float, float, float], radius: float
+) -> npt.NDArray[np.float64]:
+    """Each pixel center's distance inside a rounded card, given by its insets from the frame"""
+    left, top, right, bottom = insets
+    x, y = np.arange(width) + 0.5, np.arange(height) + 0.5
+    beyond_x = np.maximum(left - x, x - (width - right))[np.newaxis, :] + radius
+    beyond_y = np.maximum(top - y, y - (height - bottom))[:, np.newaxis] + radius
+    outside = np.sqrt(np.maximum(beyond_x, 0) ** 2 + np.maximum(beyond_y, 0) ** 2)
+    return radius - outside - np.minimum(np.maximum(beyond_x, beyond_y), 0)
+
+
+def draw_card(
+    width: int,
+    height: int,
+    insets: tuple[float, float, float, float],
+    radius: float,
+    *,
+    art_inset: int = 0,
+) -> RGBA:
+    """A light card with rounded corners on a dark field, with a darker middle for its art"""
+    coverage = np.clip(inside_card(width, height, insets, radius) + 0.5, 0, 1)
+    gray = FILL + coverage * (240 - FILL)
+    if art_inset:
+        gray[art_inset:-art_inset, art_inset:-art_inset] = 120
+    rgba = np.full((height, width, 4), 255, dtype=np.uint8)
+    rgba[..., :3] = np.rint(gray)[..., np.newaxis]
+    return rgba
+
+
+def soften(rgba: RGBA, blur: float, noise: float, seed: int = 0) -> RGBA:
+    """Blur an image, then add noise, as a scanner does"""
+    blurred = image(rgba).convert("RGB").filter(ImageFilter.GaussianBlur(blur))
+    rng = np.random.default_rng(seed)
+    noisy = np.asarray(blurred, dtype=np.float64) + rng.normal(0, noise, (*rgba.shape[:2], 1))
+    out = rgba.copy()
+    out[..., :3] = np.clip(np.rint(noisy), 0, 255)
+    return out
