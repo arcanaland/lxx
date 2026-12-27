@@ -16,6 +16,8 @@ uv tool install git+https://github.com/arcanaland/lxx@v0.2.0
 lxx build --out dist/ recipe
 ```
 
+<!-- TODO: Adam to describe `lxx deck fit-corners CARDS` -->
+
 ## Development
 
 ```bash
